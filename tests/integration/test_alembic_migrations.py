@@ -27,6 +27,8 @@ def test_alembic_upgrade_head_on_empty_database(
     try:
         tables = set(inspect(engine).get_table_names())
         assert "alembic_version" in tables
+        # Phase 2 tables (LLD.md §2 subset) must exist after upgrade.
+        assert {"tenants", "api_keys", "tenant_policies", "audit_events"} <= tables
 
         head = ScriptDirectory.from_config(config).get_current_head()
         assert head is not None

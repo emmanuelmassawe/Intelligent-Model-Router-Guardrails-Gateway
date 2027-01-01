@@ -20,8 +20,8 @@ layers =
     usage
     rate_limiting
     providers
-    database
     observability
+    database
     core
 
 [importlinter:contract:providers-does-not-touch-persistence-or-api]

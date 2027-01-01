@@ -1,8 +1,10 @@
 """Typed application settings (LLD.md §3).
 
-Secrets are read from the environment only and are referenced elsewhere by
-environment-variable *name* (e.g. ``credential_ref``), never inlined in code
-or committed files. Variable names are fixed by ``.env.example``.
+Secrets are read from the process environment only and are referenced
+elsewhere by environment-variable *name* (e.g. ``credential_ref``), never
+inlined in code or committed files. Local ``.env`` files are loaded
+explicitly by the runner (``uv run --env-file .env ...``), never implicitly.
+Variable names are fixed by ``.env.example``.
 """
 
 from pydantic import Field
@@ -12,8 +14,6 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     """Gateway settings, overridable via environment variables."""
 
-    # Process environment only: local .env files are loaded explicitly by the
-    # runner (e.g. `uv run --env-file .env uvicorn ...`), never implicitly here.
     model_config = SettingsConfigDict(
         extra="ignore",
         populate_by_name=True,
@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     port: int = Field(default=8000, alias="PORT")
     database_url: str | None = Field(default=None, alias="DATABASE_URL")
     redis_url: str | None = Field(default=None, alias="REDIS_URL")
+    # HMAC pepper for API-key hashing (LLD.md §1.1). Dedicated secret; the
+    # API-key hashes in the database are useless without it.
+    api_key_pepper: str | None = Field(default=None, alias="GWG_API_KEY_PEPPER")
 
     def require_database_url(self) -> str:
         """Return the configured database URL or fail fast with a clear error.
@@ -42,3 +45,9 @@ class Settings(BaseSettings):
         if not self.redis_url:
             raise RuntimeError("REDIS_URL is not configured")
         return self.redis_url
+
+    def require_api_key_pepper(self) -> str:
+        """Return the API-key pepper or fail fast (message contains no secret)."""
+        if not self.api_key_pepper:
+            raise RuntimeError("GWG_API_KEY_PEPPER is not configured")
+        return self.api_key_pepper
