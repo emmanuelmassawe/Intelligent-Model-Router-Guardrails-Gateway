@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: lint, types, boundaries, tests (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    env:
+      UV_NO_PROGRESS: "1"
+      UV_PYTHON: ${{ matrix.python-version }}
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: gwg
+          POSTGRES_PASSWORD: devonly_local_change_me
+          POSTGRES_DB: gwg
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: true
+
+      - name: Install locked dependencies
+        run: uv sync --frozen
+
+      - name: Lint (ruff)
+        run: uv run ruff check app tests migrations
+
+      - name: Format check (ruff)
+        run: uv run ruff format --check app tests migrations
+
+      - name: Type check (mypy)
+        run: uv run mypy app tests
+
+      - name: Architecture boundaries (import-linter)
+        run: uv run lint-imports
+
+      - name: Tests (pytest)
+        run: uv run pytest
+
+      - name: Alembic migrations apply on PostgreSQL
+        env:
+          DATABASE_URL: postgresql+psycopg://gwg:devonly_local_change_me@localhost:5432/gwg
+        run: uv run alembic upgrade head
+
+  docker:
+    name: Docker build
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t intelligent-model-router-gateway:ci .

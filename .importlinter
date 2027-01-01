@@ -1,0 +1,42 @@
+# Mapungufu ya mipaka ya modula (modular monolith) — angalia HLD.md §3 na AGENTS.md §3.
+# Inatekelezwa na import-linter katika CI:  uv run lint-imports
+[importlinter]
+root_package = app
+
+[importlinter:contract:layers]
+name = Gateway layers (higher may import lower, never upward)
+type = layers
+containers =
+    app
+layers =
+    main
+    api
+    auth
+    routing
+    reliability
+    guardrails
+    tenants
+    policies
+    usage
+    rate_limiting
+    providers
+    database
+    observability
+    core
+
+[importlinter:contract:providers-does-not-touch-persistence-or-api]
+name = Provider adapters must not import the API layer or persistence
+type = forbidden
+source_modules =
+    app.providers
+forbidden_modules =
+    app.api
+    app.database
+    app.auth
+    app.routing
+
+[importlinter:contract:core-imports-nothing-from-app]
+name = Core (lowest layer) must not import sibling application modules
+type = independence
+modules =
+    app.core
