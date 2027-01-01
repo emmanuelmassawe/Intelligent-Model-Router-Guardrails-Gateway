@@ -107,9 +107,18 @@ error-model mapping.
 `configs/nemo/`, `tests/security/` labelled sets, evaluation harness.
 
 **Acceptance criteria:**
-- [ ] Legitimate fixtures pass; injection/jailbreak/PII fixtures blocked or modified per policy — per-policy compliance reported (EVALUATION §3), FP/FN per language.
-- [ ] NeMo disabled/error ⇒ deterministic layer still enforces; affected rail class fails closed.
-- [ ] Guardrail decisions persisted as digests only (no raw prompts).
+- [x] Legitimate fixtures pass; injection/jailbreak/PII fixtures blocked or modified per policy — per-policy compliance reported (EVALUATION §3), FP/FN per language.
+      (✅ 36 labelled cases (EN+SW, input+output) all classified as expected;
+      deterministic layer exact, NeMo side stub-judge wiring-level — see
+      EVALUATION.md Phase 3 results + limitations.)
+- [x] NeMo disabled/error ⇒ deterministic layer still enforces; affected rail class fails closed.
+      (✅ `GUARDRAILS_ENABLED=false` disables NeMo only — deterministic
+      validators still block/redact; judge/build failures with NeMo required
+      yield `error` outcomes that block under default
+      `GUARDRAILS_FAIL_CLOSED=true`, or pass with a warning when set false.)
+- [x] Guardrail decisions persisted as digests only (no raw prompts).
+      (✅ `audit_events` guardrail rows carry SHA-256 digest, chars, finding
+      codes, rail names — asserted leak-free in integration tests.)
 
 ## Phase 4 — Intelligent Router
 

@@ -20,19 +20,57 @@ from app.api.v1.router import api_v1_router
 from app.core.config import Settings
 from app.core.logging import configure_logging, get_logger
 from app.database.session import create_engine, create_session_factory
+from app.guardrails.nemo_adapter import NemoGuardrailsAdapter
+from app.guardrails.service import GuardrailsService
 from app.providers.registry import ProviderRegistry
-from app.providers.stub import StubProviderAdapter
+from app.providers.stub import STUB_MODEL, StubProviderAdapter
 
 logger = get_logger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """Startup/shutdown hooks; currently owns engine disposal."""
+    """Startup/shutdown hooks; owns engine and NeMo disposal."""
     yield
+    guardrails = cast(GuardrailsService | None, getattr(app.state, "guardrails", None))
+    if guardrails is not None:
+        await guardrails.shutdown()
     engine = cast(AsyncEngine | None, getattr(app.state, "engine", None))
     if engine is not None:
         await engine.dispose()
+
+
+def _build_guardrails(
+    settings: Settings, registry: ProviderRegistry
+) -> GuardrailsService:
+    """Build the Phase 3 guardrails service (always present).
+
+    Deterministic validators always run. NeMo is built only when
+    ``GUARDRAILS_ENABLED`` is true; disabling it leaves the
+    deterministic layer standing alone. A build failure with NeMo
+    required keeps the deterministic layer and is reported via
+    ``/ready``; with ``GUARDRAILS_FAIL_CLOSED`` the NeMo rail then
+    blocks instead of passing (ADR-0004). The safety model is the
+    gateway's own routed stub provider in this phase (real judge
+    models arrive with Phase 5 providers).
+    """
+    nemo: NemoGuardrailsAdapter | None = None
+    if settings.guardrails_enabled:
+        judge = registry.get(StubProviderAdapter.name)
+        if judge is not None:
+            try:
+                nemo = NemoGuardrailsAdapter(
+                    config_path=settings.nemo_config_path,
+                    judge=judge,
+                    judge_model=STUB_MODEL,
+                    timeout_seconds=settings.guardrails_timeout_seconds,
+                )
+            except Exception:
+                logger.warning(
+                    "NeMo Guardrails failed to build; deterministic rail only",
+                    exc_info=True,
+                )
+    return GuardrailsService(settings, nemo=nemo)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -45,7 +83,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     application.state.settings = resolved
-    application.state.provider_registry = ProviderRegistry([StubProviderAdapter()])
+    registry = ProviderRegistry([StubProviderAdapter()])
+    application.state.provider_registry = registry
+    application.state.guardrails = _build_guardrails(resolved, registry)
     if resolved.database_url:
         engine = create_engine(resolved)
         application.state.engine = engine

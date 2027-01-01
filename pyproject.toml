@@ -19,6 +19,8 @@ dependencies = [
     "psycopg[binary]>=3.2,<4",
     "alembic>=1.13,<2",
     "redis>=5,<6",
+    # Phase 3 (ADR-0004): in-process guardrails, exact pin (Beta upstream).
+    "nemoguardrails==0.25.0",
 ]
 
 [dependency-groups]
@@ -56,6 +58,11 @@ warn_unused_ignores = true
 # Tests use compact fixtures; the application package stays strict.
 module = "tests.*"
 disallow_untyped_defs = false
+
+[[tool.mypy.overrides]]
+# nemoguardrails 0.25 ships no py.typed; the adapter wraps it in Any.
+module = "nemoguardrails.*"
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

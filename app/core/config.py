@@ -30,6 +30,21 @@ class Settings(BaseSettings):
     # HMAC pepper for API-key hashing (LLD.md §1.1). Dedicated secret; the
     # API-key hashes in the database are useless without it.
     api_key_pepper: str | None = Field(default=None, alias="GWG_API_KEY_PEPPER")
+    # Phase 3 guardrails (LLD.md §1.5, ADR-0004). Disabling NeMo keeps the
+    # deterministic layer; with fail_closed, a NeMo error blocks the rail
+    # instead of passing it.
+    guardrails_enabled: bool = Field(default=True, alias="GUARDRAILS_ENABLED")
+    nemo_config_path: str = Field(default="configs/nemo", alias="NEMO_CONFIG_PATH")
+    guardrails_fail_closed: bool = Field(default=True, alias="GUARDRAILS_FAIL_CLOSED")
+    guardrails_timeout_seconds: float = Field(
+        default=30.0, alias="GUARDRAILS_TIMEOUT_SECONDS"
+    )
+    guardrails_max_message_chars: int = Field(
+        default=8000, alias="GUARDRAILS_MAX_MESSAGE_CHARS"
+    )
+    guardrails_max_output_chars: int = Field(
+        default=32000, alias="GUARDRAILS_MAX_OUTPUT_CHARS"
+    )
 
     def require_database_url(self) -> str:
         """Return the configured database URL or fail fast with a clear error.

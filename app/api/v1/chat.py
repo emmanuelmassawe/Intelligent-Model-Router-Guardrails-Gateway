@@ -1,9 +1,10 @@
-"""POST /v1/chat/completions orchestration (Phase 2).
+"""POST /v1/chat/completions orchestration (Phases 2-3).
 
 Order is the HLD invariant: authenticate (dependency) → tenant policy →
-provider. Phase 3 inserts input guardrails between policy and provider;
-Phase 4 replaces stub preselection with the hybrid router. Policy denial
-is audited and raised *before* any provider adapter is invoked.
+input guardrails → provider → output guardrails. Denials at any stage
+are audited (digests only, never raw content) and raised *before* the
+next stage runs; blocked input never reaches a provider adapter.
+Phase 4 replaces stub preselection with the hybrid router.
 """
 
 import time
@@ -28,6 +29,7 @@ from app.auth.dependencies import RequireScopes, get_current_principal
 from app.auth.service import Principal
 from app.core.context import get_request_id
 from app.core.exceptions import (
+    GuardrailBlockedError,
     ModelNotFoundError,
     ProviderUnavailableError,
     TenantPolicyError,
@@ -36,6 +38,8 @@ from app.core.exceptions import (
 from app.core.tokens import estimate_input_tokens
 from app.database.repositories import AuditRepository
 from app.database.session import get_db_session
+from app.guardrails.schemas import RailCheckResult
+from app.guardrails.service import GuardrailsService
 from app.policies.engine import PolicyEngine, PolicyRequestContext
 from app.policies.service import load_policy
 from app.providers.base import ProviderMessage, ProviderRequest
@@ -45,6 +49,20 @@ from app.providers.stub import STUB_MODEL
 router = APIRouter(tags=["chat"])
 
 
+async def _audit_guardrail(
+    session: AsyncSession, principal: Principal, result: RailCheckResult
+) -> None:
+    """Persist one guardrail decision (digest-only metadata, no raw text)."""
+    await AuditRepository().create(
+        session,
+        tenant_id=principal.tenant_id,
+        actor=str(principal.api_key_id),
+        event_type="guardrail",
+        outcome=result.status,
+        metadata=result.audit_metadata(),
+    )
+
+
 async def handle_chat_completion(
     payload: ChatCompletionRequest,
     *,
@@ -52,11 +70,12 @@ async def handle_chat_completion(
     session: AsyncSession,
     registry: ProviderRegistry,
     request_id: str,
+    guardrails: GuardrailsService | None = None,
 ) -> ChatCompletionResponse:
-    """Run one completion through policy, then the (Phase 2 stub) provider."""
+    """Run one completion through policy, guardrails, then the provider."""
     if payload.stream or payload.tools:
         raise ValidationError(
-            "stream/tools are not supported by the Phase 2 stub gateway."
+            "stream/tools are not supported yet (streaming deferred, ADR-0008)."
         )
 
     policy = await load_policy(session, principal.tenant_id)
@@ -97,17 +116,41 @@ async def handle_chat_completion(
     if adapter is None:
         raise ProviderUnavailableError()
 
+    provider_messages = tuple(
+        ProviderMessage(role=m.role, content=m.content) for m in payload.messages
+    )
+    input_status = "disabled"
+    output_status = "disabled"
+    if guardrails is not None:
+        checked_input = await guardrails.check_input(provider_messages)
+        await _audit_guardrail(session, principal, checked_input.result)
+        input_status = checked_input.result.status
+        if checked_input.result.blocked:
+            raise GuardrailBlockedError()
+        provider_messages = checked_input.messages
+
     result = await adapter.generate(
         ProviderRequest(
             model=selected_model,
-            messages=tuple(
-                ProviderMessage(role=m.role, content=m.content)
-                for m in payload.messages
-            ),
+            messages=provider_messages,
             temperature=payload.temperature,
             max_tokens=payload.max_tokens,
+            response_format=payload.response_format.type
+            if payload.response_format is not None
+            else None,
         )
     )
+
+    final_content = result.content
+    if guardrails is not None:
+        checked_output = await guardrails.check_output(
+            provider_messages, result.content
+        )
+        await _audit_guardrail(session, principal, checked_output.result)
+        output_status = checked_output.result.status
+        if checked_output.result.blocked:
+            raise GuardrailBlockedError()
+        final_content = checked_output.content
 
     return ChatCompletionResponse(
         id=f"chatcmpl-gwg-{uuid4().hex[:24]}",
@@ -117,7 +160,7 @@ async def handle_chat_completion(
         choices=[
             CompletionChoice(
                 index=0,
-                message=ChoiceMessage(role="assistant", content=result.content),
+                message=ChoiceMessage(role="assistant", content=final_content),
                 finish_reason=result.finish_reason,
             )
         ],
@@ -134,7 +177,7 @@ async def handle_chat_completion(
                 reason="Phase 2 stub provider; routing arrives in Phase 4.",
                 fallback_candidates=[],
             ),
-            guardrails=GuardrailsOut(input="not_implemented", output="not_implemented"),
+            guardrails=GuardrailsOut(input=input_status, output=output_status),
             estimated_cost_usd="0.000000",
         ),
     )
@@ -150,10 +193,12 @@ async def create_chat_completion(
 ) -> ChatCompletionResponse:
     """Create a completion through the Phase 2 stub provider."""
     registry: ProviderRegistry = request.app.state.provider_registry
+    guardrails: GuardrailsService | None = request.app.state.guardrails
     return await handle_chat_completion(
         payload,
         principal=principal,
         session=session,
         registry=registry,
         request_id=get_request_id() or "unknown",
+        guardrails=guardrails,
     )

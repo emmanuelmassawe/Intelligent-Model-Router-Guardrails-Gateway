@@ -72,8 +72,14 @@ async def ready(request: Request) -> JSONResponse:
         checks["redis"] = "not_configured"
         warnings.append("redis_not_configured")
 
-    checks["nemo"] = "not_implemented"
-    warnings.append("nemo_not_implemented")
+    guardrails = getattr(request.app.state, "guardrails", None)
+    if guardrails is None:
+        checks["nemo"] = "disabled"
+        warnings.append("guardrails_disabled")
+    else:
+        checks["nemo"] = guardrails.nemo_status
+        if checks["nemo"] != "ok":
+            warnings.append(f"nemo_{checks['nemo']}")
 
     status_code = 200 if database_ok else 503
     return JSONResponse(

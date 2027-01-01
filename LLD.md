@@ -121,6 +121,18 @@ class NeMoGuardrailService:
 - If NeMo raises, fail closed for the affected rail class and record an
   internal error; deterministic validators still ran first.
 
+**Phase 3 implementation note (2027-01-01):** the sketch above is realised
+as `GuardrailsService` (deterministic + orchestration) over
+`NemoGuardrailsAdapter` (`app/guardrails/`). In NeMo 0.25 an injected
+gateway LLM cannot use the IORails engine, so the adapter selects the
+LLMRails engine explicitly via the `Guardrails` facade (ADR-0004
+amendment). Settings: `GUARDRAILS_ENABLED` (NeMo on/off; deterministic
+always runs), `GUARDRAILS_FAIL_CLOSED`, `GUARDRAILS_TIMEOUT_SECONDS`,
+`GUARDRAILS_MAX_MESSAGE_CHARS`, `GUARDRAILS_MAX_OUTPUT_CHARS`,
+`NEMO_CONFIG_PATH`. Fail-open (`GUARDRAILS_FAIL_CLOSED=false`) records an
+`error` outcome with a warning finding and lets the request proceed on
+the deterministic verdict.
+
 ### 1.6 `app/routing`
 
 ```python

@@ -6,14 +6,15 @@ Guardrails input/output enforcement, explainable hybrid routing across
 multiple LLM providers, usage/estimated-cost accounting, and full
 observability. Architecture: modular monolith (Python + FastAPI).
 
-> **Status (2027-01-01): Phase 2 — Gateway Core (implemented, awaiting
+> **Status (2027-01-01): Phase 3 — Guardrails Engine (implemented, awaiting
 > review).** Phase 0 design documents (`agent.md`, `PRD.md`, …) are
-> approved drafts in this repository. Phase 2 adds authentication, tenant
-> isolation, and the policy-before-call request path against a stub
-> provider — still no guardrails (Phase 3), routing (Phase 4), real
-> providers (Phase 5), deployment, real provider keys, or readiness claims.
+> approved drafts in this repository. Phase 3 adds deterministic input/
+> output validators plus NeMo Guardrails 0.25.0 in-process self-check rails
+> (gateway's own provider injected as the safety model) ahead of/after the
+> stub provider — still no routing (Phase 4), real providers (Phase 5),
+> deployment, real provider keys, or readiness claims.
 
-## What's implemented (Phases 1–2)
+## What's implemented (Phases 1–3)
 
 - Phase 1 foundation: `uv`-locked tooling (`ruff`, strict `mypy`, `pytest`,
   import-linter boundary contracts), Dockerfile (non-root), dev
@@ -31,18 +32,35 @@ observability. Architecture: modular monolith (Python + FastAPI).
   - PostgreSQL models/repositories + Alembic migration for `tenants`,
     `api_keys`, `tenant_policies`, `audit_events`; dev seed script
     (`scripts/seed_dev.py`) prints a one-time local key.
-- Still to come by design: guardrails/NeMo (Phase 3), hybrid router
-  (Phase 4), real provider adapters (Phase 5), reliability/rate-limit/
-  usage accounting (Phase 6). `nemoguardrails==0.25.0` is installed in
-  Phase 3, not before (ADR-0004).
+- Phase 3 guardrails engine:
+  - Deterministic validators (always first, NeMo-independent): prompt-
+    injection phrases (EN+SW), embedded-secret blocking, PII redaction
+    (email/phone/card, fully grouped TZ numbers), size limits.
+  - NeMo Guardrails `0.25.0` self-check input/output rails
+    (`configs/nemo/`, versioned) with the gateway's own routed provider
+    injected as the safety model — NeMo never owns generation/credentials
+    (ADR-0004 incl. Phase 3 amendment). NeMo build/judge failure fails
+    closed per rail by default (`GUARDRAILS_FAIL_CLOSED`).
+  - Every guardrail decision audited in `audit_events` as SHA-256 digest
+    + finding codes only (never raw prompts); `/ready` reports the NeMo
+    build state (`ok`/`disabled`/`error`).
+  - Labelled EN+SW security datasets + harness
+    (`tests/security/`, `scripts/evaluate_guardrails.py`): measured
+    36/36 wired-pipeline cases correct, FP/FN 0 per language — with the
+    stub judge this measures wiring + the rule layer, **not** real-model
+    quality (see `EVALUATION.md`).
+- Still to come by design: hybrid router (Phase 4), real provider adapters
+  (Phase 5), reliability/rate-limit/usage accounting (Phase 6).
 
 Verified on Python 3.11.2 (2027-01-01): ruff/mypy/import-linter clean,
-**86 tests passed**, Alembic Phase 2 migration on empty SQLite, and a
-seed-script → uvicorn smoke test (401 unauthenticated, 200 with the seeded
-key). GitHub Actions run `53123338756` passed fully: Python 3.11 + 3.12
-matrices (incl. Alembic on PostgreSQL 16) and the Docker image build. This
-sandbox has no Docker daemon or Python 3.12, so those items are verified
-via CI rather than locally.
+**119 tests passed**, guardrails evaluation harness 36/36 (stub judge —
+see limitations in `EVALUATION.md`), Alembic migrations on empty SQLite,
+and a seed-script → uvicorn smoke test (401 unauthenticated, 200 with the
+seeded key, 403 `guardrail_blocked` on injection). GitHub Actions run
+`53123338756` (Phase 2) passed fully: Python 3.11 + 3.12 matrices (incl.
+Alembic on PostgreSQL 16) and the Docker image build; Phase 3 CI status is
+recorded in `PHASE_PLAN.md`. This sandbox has no Docker daemon or Python
+3.12, so those items are verified via CI rather than locally.
 
 ## Development quickstart
 
@@ -71,16 +89,18 @@ curl -X POST localhost:8000/v1/chat/completions \
 Quality gates (same commands as CI):
 
 ```bash
-uv run ruff check app tests migrations
-uv run ruff format --check app tests migrations
+uv run ruff check app tests migrations scripts
+uv run ruff format --check app tests migrations scripts
 uv run mypy app tests
 uv run lint-imports
 uv run pytest
+uv run python scripts/evaluate_guardrails.py   # labelled guardrails eval (JSON summary)
 ```
 
-Note: `nemoguardrails==0.25.0` is intentionally **not** installed yet — it is
-a Phase 3 dependency (see ADR-0004), avoiding its heavy `fastembed`/
-`onnxruntime` footprint until the guardrails engine is built.
+`nemoguardrails==0.25.0` is installed (ADR-0004, Phase 3) with its heavy
+CPU deps (`fastembed`/`onnxruntime`); the Phase 3 configs deliberately do
+not enable the jailbreak-heuristics endpoint or GLiNER-PII (see
+`configs/nemo/README.md`).
 
 ## Phase 0 documents
 
@@ -101,10 +121,9 @@ a Phase 3 dependency (see ADR-0004), avoiding its heavy `fastembed`/
 
 ## Next step
 
-Human review of the Phase 2 gateway core. Phase 3 (Guardrails Engine:
-deterministic validators + NeMo in-process rails, security datasets,
-evaluation harness) starts only after approval — see the gate table in
-`PHASE_PLAN.md`.
+Human review of the Phase 3 guardrails engine. Phase 4 (Intelligent
+Router: hybrid routing + rules classifier) starts only after approval —
+see the gate table in `PHASE_PLAN.md`.
 
 ## License
 

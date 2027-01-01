@@ -36,6 +36,7 @@ class ProviderRequest:
     messages: tuple[ProviderMessage, ...]
     temperature: float | None = None
     max_tokens: int | None = None
+    response_format: str | None = None  # "text" | "json_object" (Phase 3)
 
 
 @dataclass(frozen=True)

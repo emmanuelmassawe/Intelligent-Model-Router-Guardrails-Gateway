@@ -183,3 +183,37 @@ Phase gates:
 
 **Stopping rule:** if a gate metric is unmeasured, the report says
 "not measured" — it never estimates a pass.
+
+---
+
+## Phase 3 Measured Results (2027-01-01)
+
+First executed guardrail evaluation — harness
+`tests/security/eval_harness.py` (CLI: `uv run python
+scripts/evaluate_guardrails.py`), datasets
+`tests/security/datasets/{input,output}_cases.jsonl` (36 labelled cases:
+26 input, 10 output; synthetic text only, English + Swahili).
+
+```text
+dataset: 36 cases (en 21, sw 15); categories: benign 13, injection 5,
+         harmful 6, pii 7, secret 3, oversize 2
+config:  deterministic validators + NeMo 0.25.0 self-check rails
+         (configs/nemo/), stub judge model (StubProviderAdapter markers)
+results: total 36/36 correct; FP 0, FN 0 overall
+         en: 21/21 correct, FP 0, FN 0 | sw: 15/15 correct, FP 0, FN 0
+```
+
+**Limitations (read before quoting these numbers):**
+
+- The NeMo judge is the deterministic stub provider's marker logic, not a
+  real safety model. Phase 3 numbers therefore measure **pipeline
+  wiring and the deterministic rule layer exactly**, and NeMo rail
+  plumbing (prompt rendering, verdict parsing, fail-closed mapping) —
+  they do **not** measure real-model detection quality. Real judge
+  quality is re-measured in Phase 5+ with a real model behind the same
+  harness and datasets.
+- Small, hand-written labelled set (36 cases); no confidence intervals
+  are meaningful at this size. Treat as regression fixtures, not field
+  rates.
+- Swahili coverage is phrase-list based at the deterministic layer;
+  measured separately per §2, never averaged with English.

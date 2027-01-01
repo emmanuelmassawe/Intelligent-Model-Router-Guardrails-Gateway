@@ -31,7 +31,6 @@ from app.main import create_app
 from app.providers.base import ProviderRequest, ProviderResponse
 from app.providers.stub import StubProviderAdapter
 from fastapi.testclient import TestClient
-from httpx import Response
 from sqlalchemy.ext.asyncio import create_async_engine
 
 PEPPER = "integration-test-pepper-do-not-use-in-prod"
@@ -165,15 +164,13 @@ def headers(key: str, **extra: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {key}", **extra}
 
 
-def chat(client: TestClient, key: str, **payload_overrides: object) -> Response:
+def chat(client: TestClient, key: str, **payload_overrides: object) -> Any:
     payload: dict[str, object] = {
         "model": "auto",
         "messages": [{"role": "user", "content": "Hello gateway"}],
     }
     payload.update(payload_overrides)
-    response: Response = client.post(
-        "/v1/chat/completions", json=payload, headers=headers(key)
-    )
+    response = client.post("/v1/chat/completions", json=payload, headers=headers(key))
     return response
 
 
