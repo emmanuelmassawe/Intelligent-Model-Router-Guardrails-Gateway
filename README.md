@@ -31,9 +31,11 @@ observability. Architecture: modular monolith (Python + FastAPI).
 Locally verified on Python 3.11.2 (2027-01-01): `ruff check`/`format` clean,
 `mypy` clean, import-linter 3/3 contracts kept, **28 tests passed**, Alembic
 upgrade on an empty SQLite database, and a live uvicorn `/health` smoke test.
-**Not yet verified:** Docker build and the PostgreSQL migration step run in
-CI (no Docker daemon in this sandbox; first CI run pending), and Python 3.12
-locally (CI matrix covers it).
+GitHub Actions run `53120209882` passed fully: Python 3.11 + 3.12 matrices
+(lint/format/types/boundaries/tests, Alembic on PostgreSQL 16) and the Docker
+image build. (The first CI run caught — and we fixed — a Dockerfile
+HEALTHCHECK parse error.) This sandbox has no Docker daemon or Python 3.12,
+so those two items are verified via CI rather than locally.
 
 ## Development quickstart
 
