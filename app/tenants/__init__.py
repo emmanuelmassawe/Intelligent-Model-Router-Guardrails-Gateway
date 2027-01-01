@@ -1,4 +1,5 @@
-"""app.tenants — tenant model, repository, service (Phase 2).
+"""app.tenants — tenant resolution & status checks (Phase 2).
 
-Skeleton in Phase 1. See LLD.md §1.3/§2.
+Storage lives in app.database (models/repositories); this package holds the
+tenant service rules used by authentication (LLD.md §1.3).
 """

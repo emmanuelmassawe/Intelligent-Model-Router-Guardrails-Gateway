@@ -1,5 +1,7 @@
-"""app.providers — provider registry & capability adapters (Phase 5).
+"""app.providers — provider registry & capability adapters.
 
-Skeleton in Phase 1. Adapters hold no tenant state and never accept
-client-supplied base URLs (LLD.md §1.7, ADR-0006).
+Phase 2 provides the normalized interface (base), a deterministic stub
+adapter, and a tiny registry so the gateway core can be exercised end to
+end without real provider keys. Real OpenAI/Gemini/Anthropic/custom
+adapters land in Phase 5 behind this same interface (LLD.md §1.7, ADR-0006).
 """
