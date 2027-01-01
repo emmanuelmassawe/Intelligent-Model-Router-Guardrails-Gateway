@@ -1,9 +1,11 @@
 # DEPLOYMENT — Environments, Operations & Runbooks
 
-**Version:** 0.1 (Phase 0 draft, pending approval)
+**Version:** 0.2 (Phase 7 — Validation & Deployment)
 **Date:** 2027-01-01
-**Status:** Design only. Nothing is deployed in Phase 0; no cloud resources or
-real provider keys have been created.
+**Status:** Implemented through Phase 7 and CI-verified; **nothing is
+deployed**. No cloud resources or real provider keys have been created.
+Production readiness is assessed in `READINESS.md` (verdict: not
+production-ready; 7 → prod is a separate explicit decision).
 
 ---
 
@@ -75,9 +77,26 @@ Missing required config ⇒ fail fast at startup with a clear, secret-free error
 - Non-root user; read-only filesystem where practical; healthcheck on
   `GET /health`.
 
-Local sandbox limitation (Phase 0 finding): Docker is not installed in the
-Phase 0 environment, so image behaviour is unverified locally and must be
-validated in CI (Phase 1).
+Phase 7 measurements (2027-01-01): image **size unmeasured** (no Docker
+daemon in the dev sandbox; CI builds the image but does not publish it).
+Cold start measured for the equivalent local uvicorn process (not the
+container): boot → `/health` 200 in **1.45 s** with NeMo on, **0.82 s**
+with NeMo off; first chat after boot 48 ms / 30 ms. Container cold start
+must be measured where Docker exists before any Render/free-tier sizing
+claim.
+
+**Digest promotion (procedure; not yet executable):** once a registry is
+approved, CI publishes `intelligent-model-router-gateway:<git-sha>` and
+records its digest; environments deploy that digest verbatim (never
+`:latest` rebuilds). Until then the CI job builds and discards the image
+— there is no published digest to promote. Base image is referenced by
+tag (`python:3.12-slim`); pin by digest when publishing starts
+(`READINESS.md` waiver for the outstanding container scan).
+
+Local sandbox limitation: Docker is not installed in the dev sandbox, so
+image behaviour is validated **in CI only** (build job green through
+Phase 7). Local `docker build` remains unverified — run it where Docker
+exists before relying on the image locally.
 
 ---
 
@@ -97,6 +116,14 @@ production:
 Production upgrades (paid tiers, managed PG/Redis, HA) require explicit human
 approval and are out of Phase 0 scope.
 
+Phase 7 status: **no Render deploy was performed** — no approval,
+credentials, or account access exist in this environment (project rule:
+no paid resources without explicit approval; deploys need secrets this
+sandbox must never hold). This section is the documented path only.
+Fallback demo remains local/CI (seed script → uvicorn / GitHub Actions),
+which is also the only environment where load numbers in EVALUATION.md
+were measured.
+
 ---
 
 ## 6. CI/CD (GitHub Actions)
@@ -109,6 +136,14 @@ Pipeline (implemented Phase 1, hardened by Phase 7):
 4. Security tests + `pip-audit` + container scan.
 5. Architecture-boundary check (import-linter).
 6. Docker build (cached layers); deploy only on green checks.
+
+Phase 7 actuals: steps 1–3, 5–6 run in GitHub Actions (Python 3.11 +
+3.12 matrix; Alembic applied on PostgreSQL 16; Docker image built, not
+published). Step 4: security tests run inside pytest; `pip-audit` runs
+on the exported **runtime** dependency set with one documented waiver
+(`CVE-2026-137940`, see `READINESS.md`); container scan is **waived in
+writing** there until a registry exists. Redis service container is not
+yet in CI (limiter tests use fakes; add when real-Redis load tests land).
 
 Branch protection recommendations: require checks 1–6 on `main`, no direct
 pushes, review required for guardrail config and ADR changes.
@@ -150,6 +185,15 @@ pool.
 - Usage/audit retention periods defined per table (see `LLD.md` §2); no silent
   indefinite retention.
 - Redis is not a system of record: losing it must never lose accounting truth.
+
+Phase 7 status: **drill procedure documented, not executed** (no real
+PostgreSQL or tenant data exists yet). Drill when provisioning:
+`pg_dump -Fc` the gateway DB → restore into a scratch database →
+`alembic upgrade head` to current → run the Phase 6 usage-audit queries
+(month totals reconcile with `usage_records` sums per tenant) → record
+duration and any gaps in the readiness report. Retention periods per
+table remain **to be set by the data owner** before production data
+lands; until then no table may hold real tenant data.
 
 ---
 

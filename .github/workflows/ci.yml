@@ -69,6 +69,17 @@ jobs:
           DATABASE_URL: postgresql+psycopg://gwg:devonly_local_change_me@localhost:5432/gwg
         run: uv run alembic upgrade head
 
+      # Runtime dependency audit (Phase 7). Dev-only findings (e.g. pytest)
+      # are out of scope: they never ship in the image (--no-dev).
+      # CVE-2026-137940 (pillow via pinned nemoguardrails->fastembed) has no
+      # upstream fix yet — waived in writing in READINESS.md; any NEW
+      # finding still fails this step.
+      - name: Dependency audit (pip-audit, runtime deps)
+        run: |
+          set -o pipefail
+          uv export --frozen --no-dev --format requirements-txt --no-hashes | grep -v '^-e ' > /tmp/gwg-runtime-req.txt
+          uvx pip-audit -r /tmp/gwg-runtime-req.txt --ignore-vuln CVE-2026-137940
+
   docker:
     name: Docker build
     runs-on: ubuntu-latest

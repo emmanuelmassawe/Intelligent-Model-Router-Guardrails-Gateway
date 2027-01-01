@@ -6,16 +6,16 @@ Guardrails input/output enforcement, explainable hybrid routing across
 multiple LLM providers, usage/estimated-cost accounting, and full
 observability. Architecture: modular monolith (Python + FastAPI).
 
-> **Status (2027-01-01): Phase 6 — Reliability & Observability (implemented,
-> awaiting review).** Phase 0 design documents (`agent.md`, `PRD.md`, …) are
-> approved drafts in this repository. Phase 6 adds bounded retry +
-> circuit-breaker failover (Layer-A-valid candidates only), Redis-backed
-> request rate limiting, idempotent usage/estimated-cost accounting with
-> spend/token-budget enforcement, and Prometheus metrics with Grafana
-> dashboards/alerts as code. No real keys used anywhere in development or
-> tests; no deployment or readiness claims.
+> **Status (2027-01-01): Phase 7 — Validation & Deployment (implemented,
+> awaiting the 7 → prod decision).** Phase 0 design documents
+> (`agent.md`, `PRD.md`, …) are approved drafts in this repository.
+> Phase 7 completes the validation programme: full suites recorded,
+> a measured load report (sandbox/SQLite limits stated plainly),
+> pip-audit in CI, and a production-readiness report whose verdict is
+> **not production-ready** (dev/demo only) — see `READINESS.md`. No real
+> keys used anywhere in development or tests; nothing is deployed.
 
-## What's implemented (Phases 1–6)
+## What's implemented (Phases 1–7)
 
 - Phase 1 foundation: `uv`-locked tooling (`ruff`, strict `mypy`, `pytest`,
   import-linter boundary contracts), Dockerfile (non-root), dev
@@ -100,11 +100,23 @@ observability. Architecture: modular monolith (Python + FastAPI).
     registry at `GET /metrics` (HLD §9 families, fixed-vocabulary labels),
     Grafana dashboard + alert rules as code; canary redaction tests prove
     no prompts/secrets in telemetry or persisted metadata.
-- Still to come by design: deployment hardening + load/security
-  verification (Phase 7).
+- Phase 7 validation & deployment:
+  - Load harness (`scripts/load_test.py`, asyncio/httpx) measured on the
+    dev sandbox: PRD gateway-added p95 < 150 ms holds only at concurrency
+    1; ≥10 collapses on the SQLite single-writer lock (PostgreSQL
+    re-measure required). Cold boot 1.45 s (NeMo on) / 0.82 s (off).
+  - `pip-audit` gate on runtime deps in CI (one written waiver:
+    pillow CVE-2026-137940, no upstream fix).
+  - `READINESS.md`: met/unmet production criteria — verdict **not
+    production-ready**; Docker image builds in CI (not published, no
+    registry approved); no Render deploy performed (documented path
+    only, DEPLOYMENT.md §5).
+- Still to come by design: the 7 → prod gate — registry/digest promotion,
+  managed PG/Redis, real-key measurement, backup drill (see the
+  promotion path in `READINESS.md`).
 
 Verified on Python 3.11.2 (2027-01-01): ruff/mypy/import-linter clean,
-**257 tests passed**, guardrails evaluation harness 36/36 (stub judge —
+**260 tests passed**, guardrails evaluation harness 36/36 (stub judge —
 see limitations in `EVALUATION.md`), routing compliance suite 100% +
 classifier baseline 26/26 (seed dataset), Alembic migrations on empty SQLite,
 and a seed-script → uvicorn smoke test (401 unauthenticated, 200 with the
@@ -170,14 +182,17 @@ not enable the jailbreak-heuristics endpoint or GLiNER-PII (see
 | [`DEPLOYMENT.md`](DEPLOYMENT.md) | Environments, Render free-tier limits, runbooks |
 | [`API_SPEC.md`](API_SPEC.md) | HTTP contract (Phase 2 endpoints implemented; rest by phase) |
 | [`PHASE_PLAN.md`](PHASE_PLAN.md) | Phases 0–7 roadmap & acceptance criteria |
+| [`READINESS.md`](READINESS.md) | Phase 7 production-readiness report (verdict: not production-ready) |
 | [`docs/architecture-diagram.md`](docs/architecture-diagram.md) | Consolidated Mermaid diagrams |
 | [`docs/adr/`](docs/adr/) | Architecture Decision Records (0000 template, 0001–0008) |
 
 ## Next step
 
-Human review of the Phase 6 reliability & observability work. Phase 7
-(Validation & Deployment) starts only after approval — see the gate
-table in `PHASE_PLAN.md`.
+Human decision at the 7 → prod gate: review `READINESS.md` (verdict:
+not production-ready) and decide whether to fund the promotion path
+(registry, managed PostgreSQL/Redis, real-key measurement, backup
+drill) or keep the gateway at dev/demo stage — see the gate table in
+`PHASE_PLAN.md`.
 
 ## License
 

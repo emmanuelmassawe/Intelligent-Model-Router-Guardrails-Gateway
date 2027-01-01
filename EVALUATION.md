@@ -263,3 +263,76 @@ re-measured on larger, independently labelled traffic before any LLM
 classifier is considered (ADR-0005 gate). Cost/latency strategy numbers
 use registry fixtures (stub-only catalog), not measured provider
 prices or latencies.
+
+## Phase 7 Measured Results (2027-01-01)
+
+Full validation run at commit `31dc8fb` (+ Phase 7 harness scripts).
+Production-readiness assessment: see `READINESS.md` (verdict: **not
+production-ready**; demo/dev only).
+
+**Full suites (this run):** pytest **260 passed** (unit + integration +
+security + evaluation, incl. 3 new load-harness unit tests); guardrail
+harness **36/36** (FP=0, FN=0, stub judge — see Phase 3 limitations);
+routing harness **26/26** (seed dataset — see Phase 4 limitations);
+ruff/mypy/import-linter clean; Alembic applies on empty SQLite locally
+and PostgreSQL 16 in CI.
+
+**Dependency audit (pip-audit, 2027-01-01):** runtime set
+(`uv export --no-dev`) has 1 known vulnerability — `pillow 13.0.0`
+CVE-2026-137940 via `nemoguardrails==0.25.0 → fastembed` — with **no fix
+released**; waived in writing in `READINESS.md` and enforced in CI via
+`--ignore-vuln`. Dev-only `pytest 8.4.2` PYSEC-2026-1845 (fix 9.0.3)
+does not ship in the runtime image (`--no-dev`); tracked in `READINESS.md`.
+
+**Security checklist (§7 mapping):** API-key wrong/revoked/expired ✅
+(Phase 2 integration; constant-time `hmac.compare_digest` by design —
+no timing test is meaningful in CI); tenant isolation API ✅ /
+repository ✅ / rate-limit cache keys ✅; injection labelled set ✅
+36/36 (stub judge limitation stands); SSRF ✅ (Phase 5); secret-leakage
+scans ✅ (Phase 2 DB scan, Phase 6 metrics/audit redaction canary);
+rate-limit bypass + budget exhaustion ✅ (Phase 6); pip-audit ✅ with
+waiver above; container scan ❌ **not run** — waived in `READINESS.md`
+(no published image/registry yet).
+
+### Load results (§6)
+
+Harness: `scripts/load_test.py` (asyncio/httpx; locust/k6 deferred —
+see script docstring). Environment: dev sandbox, **2 CPU / 4 GB RAM**,
+Python 3.11.2, single uvicorn process, **SQLite** (aiosqlite),
+in-memory rate limiter, stub provider (in-process mean 0.003–0.005 ms,
+so gateway-added ≈ end-to-end by construction; both reported, stub
+time measured not assumed). Dataset: 1 fixed benign prompt × 150
+requests/level (+15 warmup, discarded). Cold start (process spawn →
+`/health` 200): NeMo on **1.45 s**, off **0.82 s**; first chat after
+boot 48 ms (on) / 30 ms (off).
+
+NeMo **on** (deterministic + self-check rails, stub judge):
+
+| concurrency | req/s | p50 ms | p95 ms | p99 ms | errors |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 22.6 | 40 | 85 | 92 | 0/150 |
+| 10 | 28.2 | 34 | 1 776 | 5 081 | 5/150 |
+| 25 | 26.1 | 440 | 3 129 | 5 072 | 3/150 |
+| 50 | 24.9 | 1 439 | 4 757 | 5 159 | 7/150 |
+
+NeMo **off** (deterministic validators only — isolates rail cost):
+
+| concurrency | req/s | p50 ms | p95 ms | p99 ms | errors |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 43.1 | 20 | 50 | 54 | 0/150 |
+| 10 | 37.5 | 23 | 1 663 | 3 587 | 0/150 |
+| 25 | 31.6 | 313 | 3 215 | 4 426 | 0/150 |
+| 50 | 29.9 | 1 094 | 3 748 | 4 649 | 0/150 |
+
+**Interpretation (honest):** the PRD target "gateway-added p95
+< 150 ms" is **met only at concurrency 1** in this sandbox (85 ms on /
+50 ms off). Under concurrency ≥10 latency collapses in *both* configs —
+the dominant bottleneck is the **SQLite single-writer lock** (every
+request writes audit + usage rows), not the rails (off-config shows the
+same cliff with zero errors; on-config adds 3–7 errors/150 at c≥10,
+consistent with lock waits amplified by rail latency, ~5 s ceilings).
+These numbers **do not** characterize a PostgreSQL deployment.
+Limitations: sandbox CPU, SQLite, stub provider/judge, single process,
+no Redis; re-measure on PostgreSQL 16 + Redis 7 (compose/CI-sized host)
+before any performance claim. Locust/k6 adoption deferred to that
+staging exercise.

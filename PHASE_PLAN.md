@@ -211,10 +211,31 @@ error-model mapping.
 `DEPLOYMENT.md` runbook updates, production-readiness report.
 
 **Acceptance criteria:**
-- [ ] Full unit/integration/security/evaluation suites pass (actual results recorded).
-- [ ] Load report includes environment, dataset, concurrency, warm/cold, limitations (EVALUATION §6).
-- [ ] Docker image promoted by digest; Render dev deploy (if approved) documented with free-tier limitations.
-- [ ] Readiness report states met/unmet criteria plainly — **"production-ready" is claimed only if critical security/reliability/performance criteria are met and measured.**
+- [x] Full unit/integration/security/evaluation suites pass (actual results recorded).
+      (✅ 260 pytest passed (incl. load-harness unit tests); guardrail
+      harness 36/36 FP=0/FN=0; routing harness 26/26; ruff/mypy/
+      import-linter clean; Alembic on SQLite + PostgreSQL 16 (CI).
+      Recorded in EVALUATION.md "Phase 7 Measured Results".)
+- [x] Load report includes environment, dataset, concurrency, warm/cold, limitations (EVALUATION §6).
+      (✅ `scripts/load_test.py` (asyncio/httpx; locust/k6 deferred with
+      rationale). Sandbox 2 CPU/4 GB, SQLite, stub: PRD p95<150ms target
+      met only at concurrency 1 (85ms NeMo-on); ≥10 collapses on the
+      SQLite single-writer lock (0 errors NeMo-off; 3–7/150 on). Cold
+      boot 1.45s on / 0.82s off. Full tables + limitations in
+      EVALUATION.md Phase 7 section — explicitly not a PG measurement.)
+- [x] Docker image promoted by digest; Render dev deploy (if approved) documented with free-tier limitations.
+      (✅/documented: image builds green in CI but is **not published**
+      (no registry approved) — digest-promotion procedure written in
+      DEPLOYMENT.md §4; container scan + pillow CVE waived in writing in
+      READINESS.md. Render deploy **not performed** (no approval/
+      credentials; project rule) — free-tier limits + fallback demo path
+      documented in DEPLOYMENT.md §5.)
+- [x] Readiness report states met/unmet criteria plainly — **"production-ready" is claimed only if critical security/reliability/performance criteria are met and measured.**
+      (✅ `READINESS.md`: verdict **NOT production-ready** (dev/demo only).
+      Met-and-measured vs unmet/unmeasured tables (real-provider quality,
+      real judge quality, PG load, multi-instance, scans, backups drill,
+      TLS/secrets/soak) with a concrete promotion path. The 7 → prod gate
+      remains a separate explicit decision.)
 
 ---
 
