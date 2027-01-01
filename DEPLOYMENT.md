@@ -120,7 +120,7 @@ pushes, review required for guardrail config and ADR changes.
 | Endpoint | Meaning |
 |---|---|
 | `GET /health` | Process alive. No dependency checks. |
-| `GET /ready` | DB reachable, Redis reachable (or degraded-mode declared), NeMo config loaded, provider registry loaded. |
+| `GET /ready` | DB reachable (required from Phase 2; 503 fail-closed), Redis reachable when configured (warning until Phase 6), NeMo config loaded (Phase 3), provider registry loaded. |
 | `GET /metrics` | Prometheus scrape (auth-restricted or network-restricted in real deployments). |
 
 Graceful shutdown: stop accepting requests, drain in-flight, close provider

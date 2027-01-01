@@ -66,7 +66,7 @@ async def authenticate(authorization: str | None) -> Principal: ...
 @dataclass(frozen=True)
 class TenantPolicy:
     tenant_id: UUID
-    allowed_providers: frozenset[str]
+    allowed_providers: frozenset[str]       # empty = no provider allowed (fail closed)
     allowed_models: frozenset[str]          # empty = all allowed providers
     max_request_bytes: int
     max_context_tokens: int
@@ -390,7 +390,8 @@ All errors return:
 }
 ```
 Codes: `invalid_request`, `authentication_required`, `invalid_api_key`,
-`api_key_revoked`, `tenant_policy_denied`, `rate_limit_exceeded`,
+`api_key_revoked`, `insufficient_scope`, `tenant_policy_denied`,
+`model_not_found`, `rate_limit_exceeded`,
 `budget_exceeded`, `guardrail_blocked`, `provider_error`,
 `provider_unavailable`, `timeout`, `internal_error`,
 `idempotency_conflict` (409; see `API_SPEC.md` §7).

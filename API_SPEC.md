@@ -2,7 +2,7 @@
 
 **Version:** 0.1 (Phase 0 draft, pending approval)
 **Date:** 2027-01-01
-**Status:** Contract design only. **No endpoints are implemented in Phase 0.**
+**Status:** Contract design; Phase 2 implements `/health`, `/ready`, `/v1/models`, and `/v1/chat/completions` against the stub provider (`stream`/`tools` rejected until their phases).
 Schema changes must update this file before code changes (see `AGENTS.md` §7).
 Companion: `LLD.md` §4 (error model), `PRD.md` FR-01…FR-10.
 
@@ -165,6 +165,7 @@ All errors (see also `LLD.md` §4):
 | 400 | `invalid_request` | Schema/range/unsupported-parameter validation failed |
 | 401 | `authentication_required` / `invalid_api_key` / `api_key_revoked` | Auth failed |
 | 403 | `tenant_policy_denied` | Model/provider/budget/privacy policy violation |
+| 403 | `insufficient_scope` | API key lacks the scope this operation requires |
 | 403 | `guardrail_blocked` | Input or output rails blocked the request |
 | 404 | `model_not_found` | Requested model not in tenant-visible catalog |
 | 429 | `rate_limit_exceeded` | Request rate limit exceeded (includes `Retry-After`) |
