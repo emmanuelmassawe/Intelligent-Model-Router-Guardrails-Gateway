@@ -71,16 +71,33 @@ config, CI workflow, `tests/{unit,integration,security,evaluation}` scaffolding,
 ## Phase 2 — Gateway Core
 
 **Objective:** Authenticated, tenant-scoped request path with policy before any model call.
-**Dependencies:** Phase 1.
+**Status (2027-01-01):** Implemented — awaiting human review. Local: ruff/mypy
+(strict)/import-linter clean, **86 tests passed**, Alembic Phase 2 migration
+on empty SQLite + PostgreSQL 16 (CI), seed-script → uvicorn smoke OK
+(401 bila key, 200 kwa key). CI run `53123338756` passed fully (3.11+3.12,
+Docker build). Boundaries: spend/rate *counters* are Phase 6 (the engine
+already fails closed on unknown spend state when a limit is set); routing
+and real providers are Phases 4–5, guardrails Phase 3 — the Phase 2 chat
+path uses the deterministic stub provider.
+**Dependencies:** Phase 1 (approval granted: "nenda phase 2").
 **Expected files:** `app/core`, `app/database`, `app/auth`, `app/tenants`,
 `app/policies`, `app/api/v1` (health/ready, chat stub with mocked provider),
 error-model mapping.
 
 **Acceptance criteria:**
-- [ ] Valid key ⇒ request proceeds; wrong/revoked/expired key ⇒ 401 + audit event.
-- [ ] Tenant policy violation (provider/model/budget/size) ⇒ 403 **before** any provider call (asserted in tests with mock provider call-count = 0).
-- [ ] Cross-tenant data access fails at API + repository layers (T02 tests).
-- [ ] No plaintext keys anywhere (DB, logs) — secret-leakage test passes.
+- [x] Valid key ⇒ request proceeds; wrong/revoked/expired key ⇒ 401 + audit event.
+      (✅ integration tests incl. audit rows for missing/invalid/revoked/expired;
+      seeded-key uvicorn smoke: 401 bila key, 200 nayo.)
+- [x] Tenant policy violation (provider/model/budget/size) ⇒ 403 **before** any provider call (asserted in tests with mock provider call-count = 0).
+      (✅ provider/model/size/context denials assert stub calls == 0; budget
+      rule unit-tested incl. fail-closed unknown-spend — live spend counters
+      are Phase 6.)
+- [x] Cross-tenant data access fails at API + repository layers (T02 tests).
+      (✅ `/v1/models` policy-filtered per tenant (API layer); tenant-scoped
+      repository listing returns only the owner's keys (repository layer).)
+- [x] No plaintext keys anywhere (DB, logs) — secret-leakage test passes.
+      (✅ DB stores prefix + peppered HMAC only; full-key scan of stored
+      fields and audit metadata clean; keys never logged.)
 
 ## Phase 3 — Guardrails Engine
 
