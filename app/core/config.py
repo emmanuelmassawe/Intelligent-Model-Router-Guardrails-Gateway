@@ -62,6 +62,24 @@ class Settings(BaseSettings):
     provider_timeout_seconds: float = Field(
         default=60.0, alias="PROVIDER_TIMEOUT_SECONDS"
     )
+    # Phase 6 reliability (bounded retries + circuit breaker, LLD §1.8).
+    reliability_per_candidate_attempts: int = Field(
+        default=2, alias="RELIABILITY_PER_CANDIDATE_ATTEMPTS"
+    )
+    reliability_max_total_attempts: int = Field(
+        default=4, alias="RELIABILITY_MAX_TOTAL_ATTEMPTS"
+    )
+    reliability_base_backoff_seconds: float = Field(
+        default=0.2, alias="RELIABILITY_BASE_BACKOFF_SECONDS"
+    )
+    reliability_max_backoff_seconds: float = Field(
+        default=5.0, alias="RELIABILITY_MAX_BACKOFF_SECONDS"
+    )
+    reliability_jitter: bool = Field(default=False, alias="RELIABILITY_JITTER")
+    circuit_failure_threshold: int = Field(default=3, alias="CIRCUIT_FAILURE_THRESHOLD")
+    circuit_cooldown_seconds: float = Field(
+        default=30.0, alias="CIRCUIT_COOLDOWN_SECONDS"
+    )
 
     def require_database_url(self) -> str:
         """Return the configured database URL or fail fast with a clear error.

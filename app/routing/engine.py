@@ -51,6 +51,10 @@ class RouteRequest:
     response_format: str | None = None
     tools_requested: bool = False
     vision_requested: bool = False
+    # Provider-health snapshot input (Phase 6, LLD §1.6 step 5): providers
+    # whose circuit is open right now. Part of the request facts, so the
+    # same snapshot always replays the same decision.
+    excluded_providers: frozenset[str] = frozenset()
 
 
 def _rejection_codes(
@@ -68,6 +72,8 @@ def _rejection_codes(
     blocked_providers = policy.privacy.get("blocked_providers") or []
     if entry.provider in blocked_providers:
         codes.append("privacy_blocked_provider")
+    if entry.provider in request.excluded_providers:
+        codes.append("circuit_open")
     caps = entry.capabilities
     if not caps.chat:
         codes.append("capability_missing:chat")

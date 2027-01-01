@@ -40,6 +40,7 @@ from app.core.exceptions import (
     GatewayTimeoutError,
     ProviderError,
     ProviderUnavailableError,
+    UpstreamRateLimitedError,
 )
 from app.core.logging import get_logger
 from app.core.tokens import estimate_input_tokens, estimate_tokens
@@ -177,7 +178,7 @@ class OpenAICompatibleAdapter(ProviderAdapter):
     ) -> ProviderResponse:
         if raw.status == 429:
             logger.warning("provider %s rate-limited upstream (429)", self.name)
-            raise ProviderError()
+            raise UpstreamRateLimitedError()
         if raw.status >= 500:
             logger.warning("provider %s upstream 5xx (%s)", self.name, raw.status)
             raise ProviderUnavailableError()

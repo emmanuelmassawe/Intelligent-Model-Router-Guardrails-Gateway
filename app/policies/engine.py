@@ -4,11 +4,13 @@ No I/O, no clocks, no randomness: the same inputs always yield the same
 decision, which is what makes the Phase 2 acceptance property — "policy
 violations are rejected before any provider call" — directly testable.
 
-Known Phase 2 boundary: spend/rate enforcement counters are Phase 6. The
-engine already requires known spend state when a monthly limit is
-configured (fail closed: ``budget_state_unknown``); Phase 6 passes the
-real month-to-date spend in ``RuntimeState``. Until then, tenants without
-a monthly limit are unaffected.
+Phase 6 boundary: spend/token enforcement reads live counters from
+PostgreSQL usage aggregates (source of truth, ADR-0003) passed in
+``RuntimeState``. Unknown state with a configured limit fails closed
+(``budget_state_unknown`` / ``token_budget_state_unknown``); tenants
+without limits are unaffected. Token budgets use the LLD shape
+``{"period": "monthly", "max_tokens": N}``; any other shape fails closed
+as ``token_budget_unsupported``.
 """
 
 from dataclasses import dataclass
@@ -31,9 +33,10 @@ class PolicyRequestContext:
 
 @dataclass(frozen=True)
 class RuntimeState:
-    """Live counters supplied by the caller (Phase 6 wires real values)."""
+    """Live counters supplied by the caller from usage aggregates (Phase 6)."""
 
     month_spend_usd: Decimal | None = None  # None = unknown/not wired yet
+    month_tokens: int | None = None  # None = unknown/not wired yet
 
 
 class PolicyEngine:
@@ -108,9 +111,38 @@ class PolicyEngine:
                     ("budget_exceeded", "Tenant monthly spend limit reached.")
                 )
 
+        if policy.token_budget:
+            violations.extend(self._token_budget_violations(policy.token_budget, state))
+
         if violations:
             return PolicyDecision.deny(
                 reason=violations[0][1],
                 violated_rules=tuple(rule for rule, _ in violations),
             )
         return PolicyDecision.allow()
+
+    @staticmethod
+    def _token_budget_violations(
+        spec: dict[str, object], state: RuntimeState
+    ) -> list[tuple[str, str]]:
+        """Token-budget check (LLD shape: {"period": "monthly", "max_tokens": N})."""
+        period = spec.get("period", "monthly")
+        max_tokens = spec.get("max_tokens")
+        if (
+            period != "monthly"
+            or not isinstance(max_tokens, int)
+            or isinstance(max_tokens, bool)
+        ):
+            return [
+                ("token_budget_unsupported", "Tenant token budget is not supported.")
+            ]
+        if state.month_tokens is None:
+            return [
+                (
+                    "token_budget_state_unknown",
+                    "Tenant token-budget state is unavailable.",
+                )
+            ]
+        if state.month_tokens >= max_tokens:
+            return [("token_budget_exceeded", "Tenant token budget reached.")]
+        return []

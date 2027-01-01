@@ -42,6 +42,7 @@ class RoutingService:
         response_format: str | None = None,
         tools_requested: bool = False,
         vision_requested: bool = False,
+        excluded_providers: frozenset[str] = frozenset(),
     ) -> RoutingDecision:
         """Run Layer B classification, then Layer A+B engine selection."""
         classification = classify(
@@ -61,5 +62,6 @@ class RoutingService:
                 response_format=response_format,
                 tools_requested=tools_requested,
                 vision_requested=vision_requested,
+                excluded_providers=excluded_providers,
             ),
         )

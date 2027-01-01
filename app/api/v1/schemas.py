@@ -100,3 +100,22 @@ class ModelInfoOut(BaseModel):
 class ModelListOut(BaseModel):
     object: str = "list"
     data: list[ModelInfoOut]
+
+
+class UsageRecordOut(BaseModel):
+    request_id: str
+    provider: str
+    model: str
+    input_tokens: int
+    output_tokens: int
+    total_tokens: int
+    estimated_cost_usd: str
+    cost_estimate: bool = True
+    latency_ms: float
+    status: str
+    created_at: str
+
+
+class UsageListOut(BaseModel):
+    data: list[UsageRecordOut]
+    next_cursor: str | None = None

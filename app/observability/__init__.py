@@ -1,5 +1,11 @@
-"""app.observability — metrics, tracing, audit events (Phase 6).
+"""app.observability — metrics registry + dashboards as code (Phase 6).
 
-Skeleton in Phase 1 (structured logging lives in app.core.logging until
-then). See LLD.md §1.11.
+Families follow HLD §9 (gateway, routing, guardrails, provider,
+circuit, usage). Labels come only from fixed vocabularies — never from
+prompts, tenants' content, or secrets. ``GET /metrics`` renders the
+registry in Prometheus text format.
 """
+
+from app.observability.metrics import MetricsRegistry
+
+__all__ = ["MetricsRegistry"]

@@ -6,14 +6,16 @@ helpers for tenant data.
 """
 
 from collections.abc import Iterable
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.database.models import ApiKey, AuditEvent, Tenant, TenantPolicy
+from app.database.models import ApiKey, AuditEvent, Tenant, TenantPolicy, UsageRecord
 
 
 class TenantRepository:
@@ -113,6 +115,107 @@ class TenantPolicyRepository:
         self, session: AsyncSession, tenant_id: UUID
     ) -> TenantPolicy | None:
         return await session.get(TenantPolicy, tenant_id)
+
+
+def _as_aware(value: datetime) -> datetime:
+    """Normalize SQLite naive datetimes to aware UTC (PostgreSQL returns aware)."""
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value
+
+
+class UsageRepository:
+    """Metered completion rows (Phase 6). Every read is tenant-scoped."""
+
+    async def create_idempotent(
+        self,
+        session: AsyncSession,
+        *,
+        tenant_id: UUID,
+        api_key_id: UUID | None,
+        request_id: str,
+        provider: str,
+        model: str,
+        prompt_tokens: int,
+        completion_tokens: int,
+        estimated_cost_usd: Decimal,
+        pricing_version: str,
+        latency_ms: float,
+        status: str,
+    ) -> UsageRecord | None:
+        """Insert one usage row; return None when request_id already recorded.
+
+        Idempotency is enforced by the uq_usage_request_id unique index
+        inside a savepoint, so a duplicate write can never double-count.
+        """
+        row = UsageRecord(
+            tenant_id=tenant_id,
+            api_key_id=api_key_id,
+            request_id=request_id,
+            provider=provider,
+            model=model,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            total_tokens=prompt_tokens + completion_tokens,
+            estimated_cost_usd=estimated_cost_usd,
+            pricing_version=pricing_version,
+            latency_ms=latency_ms,
+            status=status,
+        )
+        try:
+            async with session.begin_nested():
+                session.add(row)
+                await session.flush()
+        except IntegrityError:
+            return None
+        return row
+
+    async def month_totals(
+        self, session: AsyncSession, tenant_id: UUID, *, since: datetime
+    ) -> tuple[Decimal, int]:
+        """(estimated spend USD, total tokens) for one tenant since ``since``.
+
+        Rows are fetched with a 2-day buffer and filtered in Python so the
+        comparison is correct on both PostgreSQL (aware) and SQLite
+        (naive) datetimes.
+        """
+        buffer_start = since - timedelta(days=2)
+        result = await session.scalars(
+            select(UsageRecord)
+            .where(UsageRecord.tenant_id == tenant_id)
+            .where(UsageRecord.created_at >= buffer_start)
+        )
+        spend = Decimal("0")
+        tokens = 0
+        for row in result.all():
+            if _as_aware(row.created_at) >= since:
+                spend += row.estimated_cost_usd
+                tokens += row.total_tokens
+        return spend, tokens
+
+    async def list_for_tenant(
+        self,
+        session: AsyncSession,
+        tenant_id: UUID,
+        *,
+        from_ts: datetime | None = None,
+        to_ts: datetime | None = None,
+        limit: int = 50,
+        cursor: tuple[datetime, UUID] | None = None,
+    ) -> list[UsageRecord]:
+        """Newest-first page of one tenant's usage (keyset cursor)."""
+        query = select(UsageRecord).where(UsageRecord.tenant_id == tenant_id)
+        if from_ts is not None:
+            query = query.where(UsageRecord.created_at >= from_ts)
+        if to_ts is not None:
+            query = query.where(UsageRecord.created_at <= to_ts)
+        if cursor is not None:
+            cursor_ts, cursor_id = cursor
+            query = query.where(
+                (UsageRecord.created_at < cursor_ts)
+                | ((UsageRecord.created_at == cursor_ts) & (UsageRecord.id < cursor_id))
+            )
+        query = query.order_by(UsageRecord.created_at.desc(), UsageRecord.id.desc())
+        result = await session.scalars(query.limit(limit))
+        return list(result.all())
 
 
 class AuditRepository:

@@ -117,6 +117,51 @@ class TenantPolicy(Base):
     )
 
 
+class UsageRecord(Base):
+    """One metered provider completion (Phase 6 accounting, LLD §1.9).
+
+    ``request_id`` is unique: accounting is idempotent on the gateway
+    request id, so a retried write can never double-count spend.
+    Token counts are provider-reported when the upstream supplies them;
+    adapters fall back to labelled local estimates (Phase 5 contract).
+    """
+
+    __tablename__ = "usage_records"
+    __table_args__ = (
+        Index("idx_usage_tenant_time", "tenant_id", "created_at"),
+        Index("uq_usage_request_id", "request_id", unique=True),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    tenant_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False
+    )
+    api_key_id: Mapped[UUID | None] = mapped_column(
+        Uuid, ForeignKey("api_keys.id", ondelete="SET NULL"), nullable=True
+    )
+    request_id: Mapped[str] = mapped_column(String, nullable=False)
+    provider: Mapped[str] = mapped_column(String, nullable=False)
+    model: Mapped[str] = mapped_column(String, nullable=False)
+    prompt_tokens: Mapped[int] = mapped_column(nullable=False, default=0)
+    completion_tokens: Mapped[int] = mapped_column(nullable=False, default=0)
+    total_tokens: Mapped[int] = mapped_column(nullable=False, default=0)
+    estimated_cost_usd: Mapped[Decimal] = mapped_column(
+        Numeric(14, 6), nullable=False, default=Decimal("0")
+    )
+    pricing_version: Mapped[str] = mapped_column(String, nullable=False, default="")
+    latency_ms: Mapped[float] = mapped_column(nullable=False, default=0.0)
+    status: Mapped[str] = mapped_column(String, nullable=False, default="success")
+    # Python-side default keeps bind formatting identical between inserts
+    # and cursor comparisons (SQLite stores server defaults as plain text,
+    # which would break keyset ordering equality against aware binds).
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=_utcnow,
+        server_default=text("CURRENT_TIMESTAMP"),
+    )
+
+
 class AuditEvent(Base):
     """Append-only audit trail (auth/policy/guardrail/admin). Metadata is redacted."""
 

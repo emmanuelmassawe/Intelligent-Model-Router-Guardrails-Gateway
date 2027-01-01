@@ -6,16 +6,16 @@ Guardrails input/output enforcement, explainable hybrid routing across
 multiple LLM providers, usage/estimated-cost accounting, and full
 observability. Architecture: modular monolith (Python + FastAPI).
 
-> **Status (2027-01-01): Phase 5 — Provider Integration (implemented, awaiting
-> review).** Phase 0 design documents (`agent.md`, `PRD.md`, …) are
-> approved drafts in this repository. Phase 5 adds OpenAI, Gemini,
-> Anthropic, and custom OpenAI-compatible adapters behind the Phase 4
-> router (server-configured keys/URLs only, normalized upstream errors,
-> SSRF-guarded base URLs), contract-tested with mocked HTTP — no real
-> keys used anywhere in development or tests; no deployment or readiness
-> claims.
+> **Status (2027-01-01): Phase 6 — Reliability & Observability (implemented,
+> awaiting review).** Phase 0 design documents (`agent.md`, `PRD.md`, …) are
+> approved drafts in this repository. Phase 6 adds bounded retry +
+> circuit-breaker failover (Layer-A-valid candidates only), Redis-backed
+> request rate limiting, idempotent usage/estimated-cost accounting with
+> spend/token-budget enforcement, and Prometheus metrics with Grafana
+> dashboards/alerts as code. No real keys used anywhere in development or
+> tests; no deployment or readiness claims.
 
-## What's implemented (Phases 1–5)
+## What's implemented (Phases 1–6)
 
 - Phase 1 foundation: `uv`-locked tooling (`ruff`, strict `mypy`, `pytest`,
   import-linter boundary contracts), Dockerfile (non-root), dev
@@ -82,11 +82,29 @@ observability. Architecture: modular monolith (Python + FastAPI).
     real keys): full status/timeout/malformed matrix + payload/header
     shape; catalog price/quality figures are labelled registry fixtures
     to verify before production (Phase 6 owns priced accounting).
-- Still to come by design: reliability/rate-limit/usage accounting
-  (Phase 6), deployment hardening + load/security verification (Phase 7).
+- Phase 6 reliability & observability:
+  - Bounded execution (`app/reliability`): retry policy (2 attempts per
+    candidate, 4 total, capped exponential backoff, opt-in jitter),
+    per-provider circuit breaker (CLOSED/OPEN/HALF_OPEN, one trial),
+    per-attempt timeouts, failover over router-validated candidates only.
+    Every attempt is audited (codes/latency only).
+  - Request rate limiting (`app/rate_limiting`): atomic Redis Lua sliding
+    window per tenant + API key; Redis outage fails open (degraded) for
+    normal tenants, closed for high-risk tenants (SECURITY §4). In-memory
+    mirror when `REDIS_URL` is unset.
+  - Usage accounting (`app/usage`, migration `a7c4e9d2b5f1`): idempotent
+    on `request_id`, estimated costs labelled with `pricing_version`;
+    `GET /v1/usage` (own tenant, `from`/`to`/`limit`/cursor). Month
+    totals from PostgreSQL feed policy spend/token-budget denials.
+  - Observability (`app/observability`): dependency-free Prometheus-text
+    registry at `GET /metrics` (HLD §9 families, fixed-vocabulary labels),
+    Grafana dashboard + alert rules as code; canary redaction tests prove
+    no prompts/secrets in telemetry or persisted metadata.
+- Still to come by design: deployment hardening + load/security
+  verification (Phase 7).
 
 Verified on Python 3.11.2 (2027-01-01): ruff/mypy/import-linter clean,
-**224 tests passed**, guardrails evaluation harness 36/36 (stub judge —
+**257 tests passed**, guardrails evaluation harness 36/36 (stub judge —
 see limitations in `EVALUATION.md`), routing compliance suite 100% +
 classifier baseline 26/26 (seed dataset), Alembic migrations on empty SQLite,
 and a seed-script → uvicorn smoke test (401 unauthenticated, 200 with the
@@ -157,10 +175,9 @@ not enable the jailbreak-heuristics endpoint or GLiNER-PII (see
 
 ## Next step
 
-Human review of the Phase 5 provider integration. Phase 6 (Reliability
-& Observability: retries/circuit breakers, rate limiting, usage/cost
-accounting) starts only after approval — see the gate table in
-`PHASE_PLAN.md`.
+Human review of the Phase 6 reliability & observability work. Phase 7
+(Validation & Deployment) starts only after approval — see the gate
+table in `PHASE_PLAN.md`.
 
 ## License
 

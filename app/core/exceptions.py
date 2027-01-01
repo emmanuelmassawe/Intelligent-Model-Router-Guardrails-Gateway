@@ -122,6 +122,23 @@ class ProviderError(GatewayError):
     default_message = "Provider error."
 
 
+class UpstreamRateLimitedError(ProviderError):
+    """Upstream answered 429. Publicly identical to ProviderError (502
+    ``provider_error``); the subclass exists so Phase 6 reliability can
+    classify it retryable/failover-able without parsing messages."""
+
+    default_message = "Provider error."
+
+
+class DependencyUnavailableError(GatewayError):
+    """A required dependency (e.g. Redis for a fail-closed check) is down."""
+
+    code = "dependency_unavailable"
+    http_status = 503
+    error_type = "dependency_error"
+    default_message = "A required dependency is unavailable."
+
+
 class ProviderUnavailableError(GatewayError):
     """No healthy policy-compliant provider is available."""
 

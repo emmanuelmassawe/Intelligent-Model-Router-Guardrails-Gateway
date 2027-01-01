@@ -171,10 +171,36 @@ error-model mapping.
 `app/observability`, Grafana dashboard definitions (as code/config).
 
 **Acceptance criteria:**
-- [ ] Failure-injection: retries bounded, breaker opens/half-opens/closes, failover only to valid candidates.
-- [ ] Redis-down behaviour matches SECURITY §4 table (spend fails closed).
-- [ ] Usage + estimated cost recorded idempotently; queryable via `GET /v1/usage`.
-- [ ] Dashboards/alerts exist for the HLD §9 metric families; no secrets/prompts in telemetry (redaction test).
+- [x] Failure-injection: retries bounded, breaker opens/half-opens/closes, failover only to valid candidates.
+      (✅ Scripted-adapter failure injection: retry bounds per candidate and
+      total (2/4 default, capped backoff, opt-in jitter), breaker
+      CLOSED→OPEN→HALF_OPEN→CLOSED lifecycle + failed-trial re-open,
+      failover walks only the router's Layer-A-valid candidate list,
+      per-attempt timeouts normalized to 504, every attempt audited.
+      Circuit-open providers are excluded at routing Layer A via the
+      reliability snapshot (same snapshot ⇒ same decision).)
+- [x] Redis-down behaviour matches SECURITY §4 table (spend fails closed).
+      (✅ Request-rate limiting fails open (degraded) for normal tenants
+      and closed (503) for high-risk tenants on Redis outage; spend/token
+      budgets read PostgreSQL aggregates and never depend on Redis —
+      fail-closed `budget_state_unknown` preserved. Redis Lua sliding
+      window per tenant+key with an in-memory mirror for dev/test.)
+- [x] Usage + estimated cost recorded idempotently; queryable via `GET /v1/usage`.
+      (✅ `usage_records` with unique `request_id` (savepoint-guarded
+      idempotent write, migration `a7c4e9d2b5f1`); costs are labelled
+      estimates (`pricing_version`, unknown model ⇒ 0). `GET /v1/usage`
+      is tenant-scoped by construction with `from`/`to`/`limit`/keyset
+      cursor. Output-blocked completions are still metered. Live month
+      totals feed policy spend/token-budget denials before provider calls.)
+- [x] Dashboards/alerts exist for the HLD §9 metric families; no secrets/prompts in telemetry (redaction test).
+      (✅ Dependency-free Prometheus-text registry at `GET /metrics`
+      (gateway/routing/guardrail/provider/circuit/usage families,
+      fixed-vocabulary labels), Grafana dashboard + alert rules as code
+      in `app/observability/`. Canary redaction tests prove prompts/keys
+      appear in neither metrics nor persisted audit/usage metadata.
+      Local: **257 tests passed**, ruff/mypy/import-linter clean;
+      seed→uvicorn smoke (chat 200, usage row matches `request_id`,
+      metrics render).)
 
 ## Phase 7 — Validation & Deployment
 
