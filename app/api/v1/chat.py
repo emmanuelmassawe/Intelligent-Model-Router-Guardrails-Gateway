@@ -1,10 +1,12 @@
-"""POST /v1/chat/completions orchestration (Phases 2-3).
+"""POST /v1/chat/completions orchestration (Phases 2-4).
 
 Order is the HLD invariant: authenticate (dependency) → tenant policy →
-input guardrails → provider → output guardrails. Denials at any stage
-are audited (digests only, never raw content) and raised *before* the
-next stage runs; blocked input never reaches a provider adapter.
-Phase 4 replaces stub preselection with the hybrid router.
+input guardrails → hybrid routing (Layer A validity, Layer B ranking)
+→ provider → output guardrails. Denials at any stage are audited
+(digests/codes only, never raw content) and raised *before* the next
+stage runs; blocked input never reaches routing or a provider adapter.
+Fallback execution on provider failure is Phase 6 reliability — Phase 4
+records the ordered fallbacks in the decision log.
 """
 
 import time
@@ -44,7 +46,9 @@ from app.policies.engine import PolicyEngine, PolicyRequestContext
 from app.policies.service import load_policy
 from app.providers.base import ProviderMessage, ProviderRequest
 from app.providers.registry import ProviderRegistry
-from app.providers.stub import STUB_MODEL
+from app.routing.engine import NoCandidateError, UnknownModelError
+from app.routing.schemas import RoutingDecision
+from app.routing.service import RoutingService
 
 router = APIRouter(tags=["chat"])
 
@@ -63,16 +67,35 @@ async def _audit_guardrail(
     )
 
 
+async def _audit_routing(
+    session: AsyncSession,
+    principal: Principal,
+    *,
+    outcome: str,
+    metadata: dict[str, object],
+) -> None:
+    """Persist one routing decision-log row (codes/estimates only)."""
+    await AuditRepository().create(
+        session,
+        tenant_id=principal.tenant_id,
+        actor=str(principal.api_key_id),
+        event_type="routing",
+        outcome=outcome,
+        metadata=metadata,
+    )
+
+
 async def handle_chat_completion(
     payload: ChatCompletionRequest,
     *,
     principal: Principal,
     session: AsyncSession,
     registry: ProviderRegistry,
+    routing: RoutingService,
     request_id: str,
     guardrails: GuardrailsService | None = None,
 ) -> ChatCompletionResponse:
-    """Run one completion through policy, guardrails, then the provider."""
+    """Run one completion through policy, guardrails, routing, provider."""
     if payload.stream or payload.tools:
         raise ValidationError(
             "stream/tools are not supported yet (streaming deferred, ADR-0008)."
@@ -82,19 +105,20 @@ async def handle_chat_completion(
 
     texts = [message.content for message in payload.messages]
     requested_model = payload.model or "auto"
-    selected_model = STUB_MODEL if requested_model == "auto" else requested_model
-    # Phase 2 stub preselection only; Phase 4 routing decides for real.
-    provider_name = "stub"
+    explicit_entry = (
+        routing.find_model(requested_model) if requested_model != "auto" else None
+    )
+    requested_provider = explicit_entry.provider if explicit_entry else None
 
     context = PolicyRequestContext(
         tenant_id=principal.tenant_id,
         requested_model=requested_model,
-        requested_provider=provider_name if selected_model == STUB_MODEL else None,
+        requested_provider=requested_provider,
         request_bytes=sum(len(text.encode("utf-8")) for text in texts),
         estimated_input_tokens=estimate_input_tokens(texts),
     )
-    decision = PolicyEngine().evaluate(context, policy)
-    if not decision.allowed:
+    policy_decision = PolicyEngine().evaluate(context, policy)
+    if not policy_decision.allowed:
         await AuditRepository().create(
             session,
             tenant_id=principal.tenant_id,
@@ -102,19 +126,12 @@ async def handle_chat_completion(
             event_type="policy",
             outcome="denied",
             metadata={
-                "violated_rules": list(decision.violated_rules),
+                "violated_rules": list(policy_decision.violated_rules),
                 "requested_model": requested_model,
-                "provider": provider_name,
+                "provider": requested_provider or "auto",
             },
         )
         raise TenantPolicyError()
-
-    if requested_model not in ("auto", STUB_MODEL):
-        raise ModelNotFoundError()
-
-    adapter = registry.get(provider_name)
-    if adapter is None:
-        raise ProviderUnavailableError()
 
     provider_messages = tuple(
         ProviderMessage(role=m.role, content=m.content) for m in payload.messages
@@ -129,9 +146,56 @@ async def handle_chat_completion(
             raise GuardrailBlockedError()
         provider_messages = checked_input.messages
 
+    # Hybrid routing on the guardrail-cleaned texts (Phase 4).
+    cleaned_texts = [message.content for message in provider_messages]
+    try:
+        decision = routing.route(
+            texts=cleaned_texts,
+            policy=policy,
+            policy_decision=policy_decision,
+            requested_model=requested_model,
+            strategy=payload.routing.strategy,
+            estimated_input_tokens=estimate_input_tokens(cleaned_texts),
+            max_tokens=payload.max_tokens,
+            response_format=payload.response_format.type
+            if payload.response_format is not None
+            else None,
+        )
+    except UnknownModelError:
+        await _audit_routing(
+            session,
+            principal,
+            outcome="unknown_model",
+            metadata={
+                "strategy": payload.routing.strategy,
+                "requested_model": requested_model,
+            },
+        )
+        raise ModelNotFoundError() from None
+    except NoCandidateError as exc:
+        await _audit_routing(
+            session,
+            principal,
+            outcome="no_candidate",
+            metadata={
+                "strategy": payload.routing.strategy,
+                "requested_model": requested_model,
+                "codes": list(exc.codes),
+            },
+        )
+        raise ProviderUnavailableError() from None
+
+    await _audit_routing(
+        session, principal, outcome="selected", metadata=decision.audit_metadata()
+    )
+
+    adapter = registry.get(decision.provider)
+    if adapter is None:
+        raise ProviderUnavailableError()
+
     result = await adapter.generate(
         ProviderRequest(
-            model=selected_model,
+            model=decision.model,
             messages=provider_messages,
             temperature=payload.temperature,
             max_tokens=payload.max_tokens,
@@ -171,15 +235,20 @@ async def handle_chat_completion(
         ),
         gateway=GatewayOut(
             request_id=request_id,
-            routing=RoutingOut(
-                strategy=payload.routing.strategy,
-                category="stub",
-                reason="Phase 2 stub provider; routing arrives in Phase 4.",
-                fallback_candidates=[],
-            ),
+            routing=_routing_out(payload.routing.strategy, decision),
             guardrails=GuardrailsOut(input=input_status, output=output_status),
-            estimated_cost_usd="0.000000",
+            estimated_cost_usd=f"{decision.estimated_cost_usd:.6f}",
         ),
+    )
+
+
+def _routing_out(strategy: str, decision: RoutingDecision) -> RoutingOut:
+    """Project a routing decision into the public gateway block."""
+    return RoutingOut(
+        strategy=decision.strategy if decision.strategy else strategy,
+        category=decision.category,
+        reason=decision.reason,
+        fallback_candidates=[f"{f.provider}/{f.model}" for f in decision.fallbacks],
     )
 
 
@@ -191,14 +260,16 @@ async def create_chat_completion(
     _scope: Annotated[Principal, Depends(RequireScopes("chat:completions"))],
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> ChatCompletionResponse:
-    """Create a completion through the Phase 2 stub provider."""
+    """Create a completion through the hybrid router and stub provider."""
     registry: ProviderRegistry = request.app.state.provider_registry
     guardrails: GuardrailsService | None = request.app.state.guardrails
+    routing: RoutingService = request.app.state.routing
     return await handle_chat_completion(
         payload,
         principal=principal,
         session=session,
         registry=registry,
+        routing=routing,
         request_id=get_request_id() or "unknown",
         guardrails=guardrails,
     )

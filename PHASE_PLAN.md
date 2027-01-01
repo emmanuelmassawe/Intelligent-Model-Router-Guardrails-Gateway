@@ -128,9 +128,16 @@ error-model mapping.
 **Expected files:** `app/routing`, model capability registry, routing decision log.
 
 **Acceptance criteria:**
-- [ ] Policy-compliance suite: **100%** of decisions/fallbacks Layer-A-valid (any violation fails CI).
-- [ ] Same input+config ⇒ identical decision (replay test).
-- [ ] Rules-classifier baseline measured on `routing` dataset (confusion matrix in report).
+- [x] Policy-compliance suite: **100%** of decisions/fallbacks Layer-A-valid (any violation fails CI).
+      (✅ Seeded property suite, 600 generated catalog/policy/request
+      combinations vs an independent Layer-A oracle — 100% compliant;
+      `tests/unit/test_policy_compliance_routing.py`.)
+- [x] Same input+config ⇒ identical decision (replay test).
+      (✅ Engine replay (5×) + API-level identical routing audit metadata;
+      only measured `routing_latency_ms` excluded.)
+- [x] Rules-classifier baseline measured on `routing` dataset (confusion matrix in report).
+      (✅ 26 labelled EN+SW cases: accuracy 26/26, diagonal confusion
+      matrix — seed-set baseline, limitations in EVALUATION.md Phase 4.)
 
 ## Phase 5 — Provider Integration
 

@@ -217,3 +217,49 @@ results: total 36/36 correct; FP 0, FN 0 overall
   rates.
 - Swahili coverage is phrase-list based at the deterministic layer;
   measured separately per §2, never averaged with English.
+
+---
+
+## Phase 4 Measured Results (2027-01-01)
+
+Layer A compliance + Layer B rules-classifier baseline. Harness:
+`tests/evaluation/routing_harness.py` (CLI:
+`uv run python scripts/evaluate_routing.py`); dataset
+`tests/evaluation/datasets/routing_cases.jsonl` (26 hand-labelled cases:
+EN 15, SW 11).
+
+**Layer A policy compliance (safety property):** seeded property suite
+(`tests/unit/test_policy_compliance_routing.py`, 600 generated
+catalog/policy/request combinations, oracle predicate written
+independently from LLD §1.6): **100% compliant** — every selected model
+and every fallback satisfied tenant allowlists, capability, context,
+and privacy rules; every "no candidate" agreed with the oracle. Any
+violation fails CI by construction.
+
+**Replay determinism:** identical input + config ⇒ identical decision
+(verified at engine level over 5 repeats and at API level via identical
+routing audit metadata; only the measured `routing_latency_ms` field is
+excluded from comparison).
+
+**Layer B confusion matrix (predicted rows = expected):**
+
+| expected \ predicted | coding | writing | analysis | reasoning | translation | general | support |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| coding | 5 | 0 | 0 | 0 | 0 | 0 | 5 |
+| writing | 0 | 5 | 0 | 0 | 0 | 0 | 5 |
+| analysis | 0 | 0 | 5 | 0 | 0 | 0 | 5 |
+| reasoning | 0 | 0 | 0 | 5 | 0 | 0 | 5 |
+| translation | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
+| general | 0 | 0 | 0 | 0 | 0 | 4 | 4 |
+
+The measured matrix is exactly diagonal (all off-diagonal cells 0).
+Per-category precision/recall = 1.00 on this dataset; accuracy
+26/26 = 1.00 (EN 15/15, SW 11/11).
+
+**Limitations:** 26-case hand-labelled seed dataset whose phrasing the
+keyword rules were written alongside — 1.00 here is a regression
+baseline, not field accuracy. Real-world routing quality must be
+re-measured on larger, independently labelled traffic before any LLM
+classifier is considered (ADR-0005 gate). Cost/latency strategy numbers
+use registry fixtures (stub-only catalog), not measured provider
+prices or latencies.

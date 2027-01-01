@@ -169,6 +169,19 @@ Layer B (classification) then picks among survivors:
 Fallback candidates are the next Layer A survivors, in order, each validated
 against policy.
 
+**Phase 4 implementation note (2027-01-01):** realised as
+`RoutingService` (classifier + `RoutingEngine`) over the capability
+registry in `app/routing/catalog.py` (stub-only until Phase 5 registers
+real adapters). Ranking keys are lexicographic per strategy and always
+end in `model_id` for replay determinism; `routing_latency_ms` is the
+only measured/excluded field. Decisions are persisted to `audit_events`
+(`event_type="routing"`, codes/estimates only — no separate table in
+this phase). Layer A steps 4–5 (budget/rate runtime state, provider
+health/circuit) are Phase 6 wiring points: `RouteRequest` currently
+carries only request facts, and the engine's rejection-code list is the
+extension point. Fallback *execution* is Phase 6 (reliability); Phase 4
+records ordered fallbacks.
+
 ### 1.7 `app/providers`
 
 ```python

@@ -24,6 +24,8 @@ from app.guardrails.nemo_adapter import NemoGuardrailsAdapter
 from app.guardrails.service import GuardrailsService
 from app.providers.registry import ProviderRegistry
 from app.providers.stub import STUB_MODEL, StubProviderAdapter
+from app.routing.catalog import default_catalog
+from app.routing.service import RoutingService
 
 logger = get_logger(__name__)
 
@@ -86,6 +88,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     registry = ProviderRegistry([StubProviderAdapter()])
     application.state.provider_registry = registry
     application.state.guardrails = _build_guardrails(resolved, registry)
+    application.state.routing = RoutingService(default_catalog())
     if resolved.database_url:
         engine = create_engine(resolved)
         application.state.engine = engine

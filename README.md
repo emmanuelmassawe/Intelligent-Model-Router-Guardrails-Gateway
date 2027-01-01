@@ -6,15 +6,16 @@ Guardrails input/output enforcement, explainable hybrid routing across
 multiple LLM providers, usage/estimated-cost accounting, and full
 observability. Architecture: modular monolith (Python + FastAPI).
 
-> **Status (2027-01-01): Phase 3 — Guardrails Engine (implemented, awaiting
+> **Status (2027-01-01): Phase 4 — Intelligent Router (implemented, awaiting
 > review).** Phase 0 design documents (`agent.md`, `PRD.md`, …) are
-> approved drafts in this repository. Phase 3 adds deterministic input/
-> output validators plus NeMo Guardrails 0.25.0 in-process self-check rails
-> (gateway's own provider injected as the safety model) ahead of/after the
-> stub provider — still no routing (Phase 4), real providers (Phase 5),
-> deployment, real provider keys, or readiness claims.
+> approved drafts in this repository. Phase 4 adds the hybrid router:
+> deterministic Layer A policy/capability filtering with Layer B
+> rules-classifier ranking (strategies: balanced/cost/latency/quality/
+> fixed), a capability-registry catalog, and an audited routing decision
+> log — still over the stub provider only (real providers are Phase 5);
+> no deployment, real provider keys, or readiness claims.
 
-## What's implemented (Phases 1–3)
+## What's implemented (Phases 1–4)
 
 - Phase 1 foundation: `uv`-locked tooling (`ruff`, strict `mypy`, `pytest`,
   import-linter boundary contracts), Dockerfile (non-root), dev
@@ -49,12 +50,30 @@ observability. Architecture: modular monolith (Python + FastAPI).
     36/36 wired-pipeline cases correct, FP/FN 0 per language — with the
     stub judge this measures wiring + the rule layer, **not** real-model
     quality (see `EVALUATION.md`).
-- Still to come by design: hybrid router (Phase 4), real provider adapters
-  (Phase 5), reliability/rate-limit/usage accounting (Phase 6).
+- Phase 4 hybrid router:
+  - Layer A (mandatory, deterministic): catalog survivors filtered by
+    tenant provider/model allowlists → capabilities (incl. structured
+    output, vision, tools) → context window → privacy blocks. No survivor
+    ⇒ normalized denial; explicit unknown model ⇒ 404.
+  - Layer B (advisory): EN+SW rules classifier (category + complexity +
+    confidence) and strategy ranking (`balanced`/`cost`/`latency`/
+    `quality`/`fixed`) over survivors only; ties break by model id.
+  - Capability-registry catalog (`app/routing/catalog.py`, stub-only until
+    Phase 5); `/v1/models` is catalog-derived and policy-filtered.
+  - Routing decision log in `audit_events` (`event_type=routing`):
+    category/strategy/scores/fallbacks/estimated cost — codes only, no raw
+    prompts. Decisions are replayable (same input+config ⇒ same decision).
+  - Measured (EVALUATION.md Phase 4): 600-combination compliance property
+    suite 100% Layer-A-valid; classifier baseline 26/26 on the seed
+    routing dataset (diagonal confusion matrix — seed-set limitation
+    recorded; LLM classifier gate stays closed per ADR-0005).
+- Still to come by design: real provider adapters (Phase 5),
+  reliability/rate-limit/usage accounting (Phase 6).
 
 Verified on Python 3.11.2 (2027-01-01): ruff/mypy/import-linter clean,
-**119 tests passed**, guardrails evaluation harness 36/36 (stub judge —
-see limitations in `EVALUATION.md`), Alembic migrations on empty SQLite,
+**160 tests passed**, guardrails evaluation harness 36/36 (stub judge —
+see limitations in `EVALUATION.md`), routing compliance suite 100% +
+classifier baseline 26/26 (seed dataset), Alembic migrations on empty SQLite,
 and a seed-script → uvicorn smoke test (401 unauthenticated, 200 with the
 seeded key, 403 `guardrail_blocked` on injection). GitHub Actions runs
 `53123338756` (Phase 2) and `53127088238` (Phase 3) passed fully: Python
@@ -95,6 +114,7 @@ uv run mypy app tests
 uv run lint-imports
 uv run pytest
 uv run python scripts/evaluate_guardrails.py   # labelled guardrails eval (JSON summary)
+uv run python scripts/evaluate_routing.py      # routing classifier baseline (confusion matrix)
 ```
 
 `nemoguardrails==0.25.0` is installed (ADR-0004, Phase 3) with its heavy
@@ -121,9 +141,9 @@ not enable the jailbreak-heuristics endpoint or GLiNER-PII (see
 
 ## Next step
 
-Human review of the Phase 3 guardrails engine. Phase 4 (Intelligent
-Router: hybrid routing + rules classifier) starts only after approval —
-see the gate table in `PHASE_PLAN.md`.
+Human review of the Phase 4 intelligent router. Phase 5 (Provider
+Integration: OpenAI/Gemini/Anthropic/custom adapters) starts only after
+approval — see the gate table in `PHASE_PLAN.md`.
 
 ## License
 
