@@ -215,7 +215,8 @@ error-model mapping.
       (✅ 260 pytest passed (incl. load-harness unit tests); guardrail
       harness 36/36 FP=0/FN=0; routing harness 26/26; ruff/mypy/
       import-linter clean; Alembic on SQLite + PostgreSQL 16 (CI).
-      Recorded in EVALUATION.md "Phase 7 Measured Results".)
+      Recorded in EVALUATION.md "Phase 7 Measured Results".
+      CI run `53140992650` green (3.11 + 3.12 incl. pip-audit, Docker).)
 - [x] Load report includes environment, dataset, concurrency, warm/cold, limitations (EVALUATION §6).
       (✅ `scripts/load_test.py` (asyncio/httpx; locust/k6 deferred with
       rationale). Sandbox 2 CPU/4 GB, SQLite, stub: PRD p95<150ms target
