@@ -1,9 +1,11 @@
-"""FastAPI application factory (Phase 2 gateway core).
+"""FastAPI application factory.
 
 Wires the request-id middleware, the public error model, root
-health/readiness routes, the /v1 API, the Phase 2 stub provider registry,
-and (when DATABASE_URL is set) the async database engine/session factory.
-Phases 3-6 extend the lifespan (NeMo, Redis, providers) from here.
+health/readiness routes, the /v1 API, configured provider adapters
+(stub always; real providers by server-env key, Phase 5), guardrails
+(Phase 3), the hybrid router (Phase 4), and (when DATABASE_URL is set)
+the async database engine/session factory. Phase 6 extends the
+lifespan (Redis counters, reliability state) from here.
 """
 
 from collections.abc import AsyncIterator
@@ -22,9 +24,16 @@ from app.core.logging import configure_logging, get_logger
 from app.database.session import create_engine, create_session_factory
 from app.guardrails.nemo_adapter import NemoGuardrailsAdapter
 from app.guardrails.service import GuardrailsService
+from app.providers.base import ProviderAdapter
+from app.providers.openai_compatible import (
+    AnthropicAdapter,
+    CustomAdapter,
+    GeminiAdapter,
+    OpenAIAdapter,
+)
 from app.providers.registry import ProviderRegistry
 from app.providers.stub import STUB_MODEL, StubProviderAdapter
-from app.routing.catalog import default_catalog
+from app.routing.catalog import catalog_from_adapters
 from app.routing.service import RoutingService
 
 logger = get_logger(__name__)
@@ -75,6 +84,47 @@ def _build_guardrails(
     return GuardrailsService(settings, nemo=nemo)
 
 
+def _build_providers(settings: Settings) -> list[ProviderAdapter]:
+    """Build configured adapters (Phase 5): stub always, real ones by env key.
+
+    Keys/base URLs come from server settings only (env/secret manager).
+    Logs name the provider being enabled — never the credential.
+    """
+    adapters: list[ProviderAdapter] = [StubProviderAdapter()]
+    timeout = settings.provider_timeout_seconds
+    if settings.openai_api_key:
+        adapters.append(
+            OpenAIAdapter(api_key=settings.openai_api_key, timeout_seconds=timeout)
+        )
+        logger.info("Provider configured: openai")
+    if settings.gemini_api_key:
+        adapters.append(
+            GeminiAdapter(api_key=settings.gemini_api_key, timeout_seconds=timeout)
+        )
+        logger.info("Provider configured: gemini")
+    if settings.anthropic_api_key:
+        adapters.append(
+            AnthropicAdapter(
+                api_key=settings.anthropic_api_key, timeout_seconds=timeout
+            )
+        )
+        logger.info("Provider configured: anthropic")
+    if settings.custom_provider_base_url:
+        models = tuple(
+            m.strip() for m in settings.custom_provider_models.split(",") if m.strip()
+        )
+        adapters.append(
+            CustomAdapter(
+                base_url=settings.custom_provider_base_url,
+                api_key=settings.custom_provider_api_key,
+                models=models,
+                timeout_seconds=timeout,
+            )
+        )
+        logger.info("Provider configured: custom (%s models)", len(models))
+    return adapters
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build the FastAPI application. Tests pass explicit ``Settings``."""
     resolved = settings if settings is not None else Settings()
@@ -85,10 +135,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     application.state.settings = resolved
-    registry = ProviderRegistry([StubProviderAdapter()])
+    adapters = _build_providers(resolved)
+    registry = ProviderRegistry(adapters)
     application.state.provider_registry = registry
     application.state.guardrails = _build_guardrails(resolved, registry)
-    application.state.routing = RoutingService(default_catalog())
+    application.state.routing = RoutingService(catalog_from_adapters(adapters))
     if resolved.database_url:
         engine = create_engine(resolved)
         application.state.engine = engine

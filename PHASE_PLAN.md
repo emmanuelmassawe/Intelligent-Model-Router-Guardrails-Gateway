@@ -147,9 +147,20 @@ error-model mapping.
 **Expected files:** `app/providers/*`, per-adapter contract tests (mocked HTTP).
 
 **Acceptance criteria:**
-- [ ] Contract tests pass per adapter: success, 429, 5xx, timeout, malformed, unsupported-parameter ⇒ explicit normalized error.
-- [ ] Capability validation rejects unsupported feature requests before any call.
-- [ ] No real provider keys used in tests; no client-supplied URLs accepted (SSRF tests).
+- [x] Contract tests pass per adapter: success, 429, 5xx, timeout, malformed, unsupported-parameter ⇒ explicit normalized error.
+      (✅ Parametrized matrix over OpenAI/Gemini/Anthropic/custom with a fake
+      transport: 200/429/401/403/404/302/5xx status mapping, transport
+      timeout + connect failure, malformed JSON/shape — all normalized to
+      the gateway error model, upstream bodies/keys never leaked.)
+- [x] Capability validation rejects unsupported feature requests before any call.
+      (✅ Unknown model and unsupported `response_format` raise pre-call
+      with zero transport calls — asserted per adapter; Anthropic declares
+      structured output unsupported.)
+- [x] No real provider keys used in tests; no client-supplied URLs accepted (SSRF tests).
+      (✅ Fake keys + fake transport only. Base-URL validation: https
+      required (http loopback-only), credentials-in-URL rejected,
+      redirects never followed; client `base_url` field rejected by the
+      request schema before any provider call.)
 
 ## Phase 6 — Reliability & Observability
 

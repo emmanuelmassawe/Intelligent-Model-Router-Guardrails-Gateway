@@ -45,6 +45,23 @@ class Settings(BaseSettings):
     guardrails_max_output_chars: int = Field(
         default=32000, alias="GUARDRAILS_MAX_OUTPUT_CHARS"
     )
+    # Phase 5 providers (LLD.md §1.7). Keys are optional: an adapter is
+    # built only when its key is present. Values live in server env /
+    # secret manager only — never in code, config files, or requests.
+    openai_api_key: str | None = Field(default=None, alias="OPENAI_API_KEY")
+    gemini_api_key: str | None = Field(default=None, alias="GEMINI_API_KEY")
+    anthropic_api_key: str | None = Field(default=None, alias="ANTHROPIC_API_KEY")
+    custom_provider_base_url: str | None = Field(
+        default=None, alias="CUSTOM_PROVIDER_BASE_URL"
+    )
+    custom_provider_api_key: str | None = Field(
+        default=None, alias="CUSTOM_PROVIDER_API_KEY"
+    )
+    # Comma-separated model ids served by the custom endpoint.
+    custom_provider_models: str = Field(default="", alias="CUSTOM_PROVIDER_MODELS")
+    provider_timeout_seconds: float = Field(
+        default=60.0, alias="PROVIDER_TIMEOUT_SECONDS"
+    )
 
     def require_database_url(self) -> str:
         """Return the configured database URL or fail fast with a clear error.

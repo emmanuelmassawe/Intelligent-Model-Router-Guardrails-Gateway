@@ -6,16 +6,16 @@ Guardrails input/output enforcement, explainable hybrid routing across
 multiple LLM providers, usage/estimated-cost accounting, and full
 observability. Architecture: modular monolith (Python + FastAPI).
 
-> **Status (2027-01-01): Phase 4 — Intelligent Router (implemented, awaiting
+> **Status (2027-01-01): Phase 5 — Provider Integration (implemented, awaiting
 > review).** Phase 0 design documents (`agent.md`, `PRD.md`, …) are
-> approved drafts in this repository. Phase 4 adds the hybrid router:
-> deterministic Layer A policy/capability filtering with Layer B
-> rules-classifier ranking (strategies: balanced/cost/latency/quality/
-> fixed), a capability-registry catalog, and an audited routing decision
-> log — still over the stub provider only (real providers are Phase 5);
-> no deployment, real provider keys, or readiness claims.
+> approved drafts in this repository. Phase 5 adds OpenAI, Gemini,
+> Anthropic, and custom OpenAI-compatible adapters behind the Phase 4
+> router (server-configured keys/URLs only, normalized upstream errors,
+> SSRF-guarded base URLs), contract-tested with mocked HTTP — no real
+> keys used anywhere in development or tests; no deployment or readiness
+> claims.
 
-## What's implemented (Phases 1–4)
+## What's implemented (Phases 1–5)
 
 - Phase 1 foundation: `uv`-locked tooling (`ruff`, strict `mypy`, `pytest`,
   import-linter boundary contracts), Dockerfile (non-root), dev
@@ -67,11 +67,26 @@ observability. Architecture: modular monolith (Python + FastAPI).
     suite 100% Layer-A-valid; classifier baseline 26/26 on the seed
     routing dataset (diagonal confusion matrix — seed-set limitation
     recorded; LLM classifier gate stays closed per ADR-0005).
-- Still to come by design: real provider adapters (Phase 5),
-  reliability/rate-limit/usage accounting (Phase 6).
+- Phase 5 provider adapters:
+  - One OpenAI-compatible core (`app/providers/openai_compatible.py`) for
+    OpenAI, Gemini, Anthropic, and custom endpoints; subclasses set base
+    URL/models/capabilities. Adapters build only when their server-env
+    key/config exists (`OPENAI_API_KEY`, `GEMINI_API_KEY`,
+    `ANTHROPIC_API_KEY`, `CUSTOM_PROVIDER_*`); routing catalog picks the
+    models up automatically.
+  - Pre-call validation (unknown model, unsupported `response_format`),
+    normalized upstream errors (429/4xx/malformed → 502 `provider_error`,
+    5xx/connect → 503, timeout → 504), SSRF-guarded base URLs (https,
+    loopback-http only, no credentials-in-URL, redirects never followed).
+  - Contract tests per adapter against a fake transport (no network, no
+    real keys): full status/timeout/malformed matrix + payload/header
+    shape; catalog price/quality figures are labelled registry fixtures
+    to verify before production (Phase 6 owns priced accounting).
+- Still to come by design: reliability/rate-limit/usage accounting
+  (Phase 6), deployment hardening + load/security verification (Phase 7).
 
 Verified on Python 3.11.2 (2027-01-01): ruff/mypy/import-linter clean,
-**160 tests passed**, guardrails evaluation harness 36/36 (stub judge —
+**224 tests passed**, guardrails evaluation harness 36/36 (stub judge —
 see limitations in `EVALUATION.md`), routing compliance suite 100% +
 classifier baseline 26/26 (seed dataset), Alembic migrations on empty SQLite,
 and a seed-script → uvicorn smoke test (401 unauthenticated, 200 with the
@@ -142,9 +157,10 @@ not enable the jailbreak-heuristics endpoint or GLiNER-PII (see
 
 ## Next step
 
-Human review of the Phase 4 intelligent router. Phase 5 (Provider
-Integration: OpenAI/Gemini/Anthropic/custom adapters) starts only after
-approval — see the gate table in `PHASE_PLAN.md`.
+Human review of the Phase 5 provider integration. Phase 6 (Reliability
+& Observability: retries/circuit breakers, rate limiting, usage/cost
+accounting) starts only after approval — see the gate table in
+`PHASE_PLAN.md`.
 
 ## License
 

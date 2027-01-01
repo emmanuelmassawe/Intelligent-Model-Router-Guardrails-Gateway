@@ -782,6 +782,7 @@ source = { editable = "." }
 dependencies = [
     { name = "alembic" },
     { name = "fastapi" },
+    { name = "httpx" },
     { name = "nemoguardrails" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pydantic-settings" },
@@ -793,7 +794,6 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "aiosqlite" },
-    { name = "httpx" },
     { name = "import-linter" },
     { name = "mypy" },
     { name = "pytest" },
@@ -805,6 +805,7 @@ dev = [
 requires-dist = [
     { name = "alembic", specifier = ">=1.13,<2" },
     { name = "fastapi", specifier = ">=0.115,<1" },
+    { name = "httpx", specifier = ">=0.27,<1" },
     { name = "nemoguardrails", specifier = "==0.25.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2,<4" },
     { name = "pydantic-settings", specifier = ">=2.5,<3" },
@@ -816,7 +817,6 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "aiosqlite", specifier = ">=0.20,<1" },
-    { name = "httpx", specifier = ">=0.27,<1" },
     { name = "import-linter", specifier = ">=2,<3" },
     { name = "mypy", specifier = ">=1.11" },
     { name = "pytest", specifier = ">=8,<9" },

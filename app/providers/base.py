@@ -7,7 +7,6 @@ design space but is not exposed in v1 (ADR-0008).
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import ClassVar
 
 
 @dataclass(frozen=True)
@@ -56,10 +55,14 @@ class ProviderResponse:
 
 
 class ProviderAdapter(ABC):
-    """One logical provider (e.g. a single OpenAI-compatible endpoint)."""
+    """One logical provider (e.g. a single OpenAI-compatible endpoint).
 
-    name: ClassVar[str]
-    capabilities: ClassVar[CapabilitySet] = CapabilitySet()
+    ``name``/``capabilities`` may be class attributes (stub) or instance
+    attributes set in ``__init__`` (configured HTTP adapters, Phase 5).
+    """
+
+    name: str
+    capabilities: CapabilitySet = CapabilitySet()
 
     @abstractmethod
     async def generate(self, request: ProviderRequest) -> ProviderResponse:

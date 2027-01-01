@@ -199,6 +199,25 @@ class ProviderAdapter(ABC):
 - Custom OpenAI-compatible endpoints configured by server admin; base URLs
   are never client-supplied.
 
+**Phase 5 implementation note (2027-01-01):** one
+`OpenAICompatibleAdapter` core (`app/providers/openai_compatible.py`)
+serves OpenAI/Gemini/Anthropic/custom via their OpenAI-compatible
+surfaces; subclasses differ in base URL, served models, capabilities
+(Anthropic: `structured_output=False`). HTTP goes through an injectable
+`HttpTransport` (httpx in production, redirects disabled — 3xx is an
+error, never followed). Base URLs are validated at construction
+(https; http loopback-only; no userinfo) from server env only
+(`OPENAI_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`,
+`CUSTOM_PROVIDER_BASE_URL`/`_API_KEY`/`_MODELS`,
+`PROVIDER_TIMEOUT_SECONDS`); an adapter is built only when its key/config
+exists. Error mapping: 429/4xx/malformed-200 → `ProviderError` (502),
+5xx/connect → `ProviderUnavailableError` (503), timeout →
+`GatewayTimeoutError` (504); unsupported model/parameter rejected
+pre-call with no HTTP request. Routing catalog entries for real models
+carry registry price/quality fixtures (`app/routing/catalog.py`) —
+verify against provider docs before production; Phase 6 owns priced
+accounting and retry/failover execution.
+
 ### 1.8 `app/reliability`
 
 - `retry.py`: `RetryPolicy(max_attempts, base_delay, max_delay, jitter,
