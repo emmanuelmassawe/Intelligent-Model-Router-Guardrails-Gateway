@@ -160,7 +160,8 @@ error-model mapping.
       (✅ Fake keys + fake transport only. Base-URL validation: https
       required (http loopback-only), credentials-in-URL rejected,
       redirects never followed; client `base_url` field rejected by the
-      request schema before any provider call.)
+      request schema before any provider call. CI run `53130018458`
+      green: Python 3.11 + 3.12, Docker build.)
 
 ## Phase 6 — Reliability & Observability
 
