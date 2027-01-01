@@ -137,7 +137,8 @@ error-model mapping.
       only measured `routing_latency_ms` excluded.)
 - [x] Rules-classifier baseline measured on `routing` dataset (confusion matrix in report).
       (✅ 26 labelled EN+SW cases: accuracy 26/26, diagonal confusion
-      matrix — seed-set baseline, limitations in EVALUATION.md Phase 4.)
+      matrix — seed-set baseline, limitations in EVALUATION.md Phase 4.
+      CI run `53127710621` green: Python 3.11 + 3.12, Docker build.)
 
 ## Phase 5 — Provider Integration
 
