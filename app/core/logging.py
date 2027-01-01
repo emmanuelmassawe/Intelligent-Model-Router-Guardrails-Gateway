@@ -1,14 +1,16 @@
 """Structured JSON logging (LLD.md §1.1, SECURITY.md T13).
 
 Log records must never contain API keys, Authorization headers, provider
-credentials, or unredacted prompts/responses. Request/trace ID correlation
-is added in Phase 2 with the HTTP layer.
+credentials, or unredacted prompts/responses. The current request ID (set
+by the request-id middleware) is attached when present.
 """
 
 import json
 import logging
 import sys
 from datetime import UTC, datetime
+
+from app.core.context import get_request_id
 
 
 class JsonFormatter(logging.Formatter):
@@ -21,6 +23,9 @@ class JsonFormatter(logging.Formatter):
             "logger": record.name,
             "message": record.getMessage(),
         }
+        request_id = get_request_id()
+        if request_id:
+            payload["request_id"] = request_id
         exc_info = record.exc_info
         if exc_info and exc_info[0] is not None:
             payload["exc_info"] = self.formatException(exc_info)

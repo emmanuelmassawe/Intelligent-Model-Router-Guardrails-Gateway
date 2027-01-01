@@ -19,11 +19,14 @@ dependencies = [
     "psycopg[binary]>=3.2,<4",
     "alembic>=1.13,<2",
     "redis>=5,<6",
+    "httpx>=0.27,<1",  # Phase 5 provider HTTP transport (runtime)
+    # Phase 3 (ADR-0004): in-process guardrails, exact pin (Beta upstream).
+    "nemoguardrails==0.25.0",
 ]
 
 [dependency-groups]
 dev = [
-    "httpx>=0.27,<1",
+    "aiosqlite>=0.20,<1",
     "pytest>=8,<9",
     "pytest-asyncio>=0.24,<1",
     "ruff>=0.6",
@@ -55,6 +58,11 @@ warn_unused_ignores = true
 # Tests use compact fixtures; the application package stays strict.
 module = "tests.*"
 disallow_untyped_defs = false
+
+[[tool.mypy.overrides]]
+# nemoguardrails 0.25 ships no py.typed; the adapter wraps it in Any.
+module = "nemoguardrails.*"
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

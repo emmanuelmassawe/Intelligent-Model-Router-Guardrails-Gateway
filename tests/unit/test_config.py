@@ -12,6 +12,7 @@ ENV_KEYS = [
     "PORT",
     "DATABASE_URL",
     "REDIS_URL",
+    "GWG_API_KEY_PEPPER",
 ]
 
 
@@ -27,6 +28,7 @@ def test_defaults_are_safe_and_local(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.port == 8000
     assert settings.database_url is None
     assert settings.redis_url is None
+    assert settings.api_key_pepper is None
 
 
 def test_environment_variables_override_defaults(
@@ -62,3 +64,12 @@ def test_require_database_url_returns_configured_value(
     settings = clean_settings(monkeypatch)
     monkeypatch.setattr(settings, "database_url", "postgresql+psycopg://u:p@h/db")
     assert settings.require_database_url().endswith("@h/db")
+
+
+def test_pepper_env_override_and_requirement(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = clean_settings(monkeypatch)
+    with pytest.raises(RuntimeError, match="GWG_API_KEY_PEPPER is not configured"):
+        settings.require_api_key_pepper()
+
+    monkeypatch.setenv("GWG_API_KEY_PEPPER", "test-pepper-value")
+    assert Settings().require_api_key_pepper() == "test-pepper-value"

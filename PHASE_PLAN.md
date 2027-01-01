@@ -71,16 +71,33 @@ config, CI workflow, `tests/{unit,integration,security,evaluation}` scaffolding,
 ## Phase 2 — Gateway Core
 
 **Objective:** Authenticated, tenant-scoped request path with policy before any model call.
-**Dependencies:** Phase 1.
+**Status (2027-01-01):** Implemented — awaiting human review. Local: ruff/mypy
+(strict)/import-linter clean, **86 tests passed**, Alembic Phase 2 migration
+on empty SQLite + PostgreSQL 16 (CI), seed-script → uvicorn smoke OK
+(401 bila key, 200 kwa key). CI run `53123338756` passed fully (3.11+3.12,
+Docker build). Boundaries: spend/rate *counters* are Phase 6 (the engine
+already fails closed on unknown spend state when a limit is set); routing
+and real providers are Phases 4–5, guardrails Phase 3 — the Phase 2 chat
+path uses the deterministic stub provider.
+**Dependencies:** Phase 1 (approval granted: "nenda phase 2").
 **Expected files:** `app/core`, `app/database`, `app/auth`, `app/tenants`,
 `app/policies`, `app/api/v1` (health/ready, chat stub with mocked provider),
 error-model mapping.
 
 **Acceptance criteria:**
-- [ ] Valid key ⇒ request proceeds; wrong/revoked/expired key ⇒ 401 + audit event.
-- [ ] Tenant policy violation (provider/model/budget/size) ⇒ 403 **before** any provider call (asserted in tests with mock provider call-count = 0).
-- [ ] Cross-tenant data access fails at API + repository layers (T02 tests).
-- [ ] No plaintext keys anywhere (DB, logs) — secret-leakage test passes.
+- [x] Valid key ⇒ request proceeds; wrong/revoked/expired key ⇒ 401 + audit event.
+      (✅ integration tests incl. audit rows for missing/invalid/revoked/expired;
+      seeded-key uvicorn smoke: 401 bila key, 200 nayo.)
+- [x] Tenant policy violation (provider/model/budget/size) ⇒ 403 **before** any provider call (asserted in tests with mock provider call-count = 0).
+      (✅ provider/model/size/context denials assert stub calls == 0; budget
+      rule unit-tested incl. fail-closed unknown-spend — live spend counters
+      are Phase 6.)
+- [x] Cross-tenant data access fails at API + repository layers (T02 tests).
+      (✅ `/v1/models` policy-filtered per tenant (API layer); tenant-scoped
+      repository listing returns only the owner's keys (repository layer).)
+- [x] No plaintext keys anywhere (DB, logs) — secret-leakage test passes.
+      (✅ DB stores prefix + peppered HMAC only; full-key scan of stored
+      fields and audit metadata clean; keys never logged.)
 
 ## Phase 3 — Guardrails Engine
 
@@ -90,9 +107,19 @@ error-model mapping.
 `configs/nemo/`, `tests/security/` labelled sets, evaluation harness.
 
 **Acceptance criteria:**
-- [ ] Legitimate fixtures pass; injection/jailbreak/PII fixtures blocked or modified per policy — per-policy compliance reported (EVALUATION §3), FP/FN per language.
-- [ ] NeMo disabled/error ⇒ deterministic layer still enforces; affected rail class fails closed.
-- [ ] Guardrail decisions persisted as digests only (no raw prompts).
+- [x] Legitimate fixtures pass; injection/jailbreak/PII fixtures blocked or modified per policy — per-policy compliance reported (EVALUATION §3), FP/FN per language.
+      (✅ 36 labelled cases (EN+SW, input+output) all classified as expected;
+      deterministic layer exact, NeMo side stub-judge wiring-level — see
+      EVALUATION.md Phase 3 results + limitations. CI run `53127088238`
+      green: Python 3.11 + 3.12, Docker build.)
+- [x] NeMo disabled/error ⇒ deterministic layer still enforces; affected rail class fails closed.
+      (✅ `GUARDRAILS_ENABLED=false` disables NeMo only — deterministic
+      validators still block/redact; judge/build failures with NeMo required
+      yield `error` outcomes that block under default
+      `GUARDRAILS_FAIL_CLOSED=true`, or pass with a warning when set false.)
+- [x] Guardrail decisions persisted as digests only (no raw prompts).
+      (✅ `audit_events` guardrail rows carry SHA-256 digest, chars, finding
+      codes, rail names — asserted leak-free in integration tests.)
 
 ## Phase 4 — Intelligent Router
 
@@ -101,9 +128,17 @@ error-model mapping.
 **Expected files:** `app/routing`, model capability registry, routing decision log.
 
 **Acceptance criteria:**
-- [ ] Policy-compliance suite: **100%** of decisions/fallbacks Layer-A-valid (any violation fails CI).
-- [ ] Same input+config ⇒ identical decision (replay test).
-- [ ] Rules-classifier baseline measured on `routing` dataset (confusion matrix in report).
+- [x] Policy-compliance suite: **100%** of decisions/fallbacks Layer-A-valid (any violation fails CI).
+      (✅ Seeded property suite, 600 generated catalog/policy/request
+      combinations vs an independent Layer-A oracle — 100% compliant;
+      `tests/unit/test_policy_compliance_routing.py`.)
+- [x] Same input+config ⇒ identical decision (replay test).
+      (✅ Engine replay (5×) + API-level identical routing audit metadata;
+      only measured `routing_latency_ms` excluded.)
+- [x] Rules-classifier baseline measured on `routing` dataset (confusion matrix in report).
+      (✅ 26 labelled EN+SW cases: accuracy 26/26, diagonal confusion
+      matrix — seed-set baseline, limitations in EVALUATION.md Phase 4.
+      CI run `53127710621` green: Python 3.11 + 3.12, Docker build.)
 
 ## Phase 5 — Provider Integration
 
@@ -112,9 +147,21 @@ error-model mapping.
 **Expected files:** `app/providers/*`, per-adapter contract tests (mocked HTTP).
 
 **Acceptance criteria:**
-- [ ] Contract tests pass per adapter: success, 429, 5xx, timeout, malformed, unsupported-parameter ⇒ explicit normalized error.
-- [ ] Capability validation rejects unsupported feature requests before any call.
-- [ ] No real provider keys used in tests; no client-supplied URLs accepted (SSRF tests).
+- [x] Contract tests pass per adapter: success, 429, 5xx, timeout, malformed, unsupported-parameter ⇒ explicit normalized error.
+      (✅ Parametrized matrix over OpenAI/Gemini/Anthropic/custom with a fake
+      transport: 200/429/401/403/404/302/5xx status mapping, transport
+      timeout + connect failure, malformed JSON/shape — all normalized to
+      the gateway error model, upstream bodies/keys never leaked.)
+- [x] Capability validation rejects unsupported feature requests before any call.
+      (✅ Unknown model and unsupported `response_format` raise pre-call
+      with zero transport calls — asserted per adapter; Anthropic declares
+      structured output unsupported.)
+- [x] No real provider keys used in tests; no client-supplied URLs accepted (SSRF tests).
+      (✅ Fake keys + fake transport only. Base-URL validation: https
+      required (http loopback-only), credentials-in-URL rejected,
+      redirects never followed; client `base_url` field rejected by the
+      request schema before any provider call. CI run `53130018458`
+      green: Python 3.11 + 3.12, Docker build.)
 
 ## Phase 6 — Reliability & Observability
 
@@ -124,10 +171,37 @@ error-model mapping.
 `app/observability`, Grafana dashboard definitions (as code/config).
 
 **Acceptance criteria:**
-- [ ] Failure-injection: retries bounded, breaker opens/half-opens/closes, failover only to valid candidates.
-- [ ] Redis-down behaviour matches SECURITY §4 table (spend fails closed).
-- [ ] Usage + estimated cost recorded idempotently; queryable via `GET /v1/usage`.
-- [ ] Dashboards/alerts exist for the HLD §9 metric families; no secrets/prompts in telemetry (redaction test).
+- [x] Failure-injection: retries bounded, breaker opens/half-opens/closes, failover only to valid candidates.
+      (✅ Scripted-adapter failure injection: retry bounds per candidate and
+      total (2/4 default, capped backoff, opt-in jitter), breaker
+      CLOSED→OPEN→HALF_OPEN→CLOSED lifecycle + failed-trial re-open,
+      failover walks only the router's Layer-A-valid candidate list,
+      per-attempt timeouts normalized to 504, every attempt audited.
+      Circuit-open providers are excluded at routing Layer A via the
+      reliability snapshot (same snapshot ⇒ same decision).)
+- [x] Redis-down behaviour matches SECURITY §4 table (spend fails closed).
+      (✅ Request-rate limiting fails open (degraded) for normal tenants
+      and closed (503) for high-risk tenants on Redis outage; spend/token
+      budgets read PostgreSQL aggregates and never depend on Redis —
+      fail-closed `budget_state_unknown` preserved. Redis Lua sliding
+      window per tenant+key with an in-memory mirror for dev/test.)
+- [x] Usage + estimated cost recorded idempotently; queryable via `GET /v1/usage`.
+      (✅ `usage_records` with unique `request_id` (savepoint-guarded
+      idempotent write, migration `a7c4e9d2b5f1`); costs are labelled
+      estimates (`pricing_version`, unknown model ⇒ 0). `GET /v1/usage`
+      is tenant-scoped by construction with `from`/`to`/`limit`/keyset
+      cursor. Output-blocked completions are still metered. Live month
+      totals feed policy spend/token-budget denials before provider calls.)
+- [x] Dashboards/alerts exist for the HLD §9 metric families; no secrets/prompts in telemetry (redaction test).
+      (✅ Dependency-free Prometheus-text registry at `GET /metrics`
+      (gateway/routing/guardrail/provider/circuit/usage families,
+      fixed-vocabulary labels), Grafana dashboard + alert rules as code
+      in `app/observability/`. Canary redaction tests prove prompts/keys
+      appear in neither metrics nor persisted audit/usage metadata.
+      Local: **257 tests passed**, ruff/mypy/import-linter clean;
+      seed→uvicorn smoke (chat 200, usage row matches `request_id`,
+      metrics render). CI run `53133205785` green: Python 3.11 + 3.12,
+      Docker build.)
 
 ## Phase 7 — Validation & Deployment
 
@@ -137,10 +211,32 @@ error-model mapping.
 `DEPLOYMENT.md` runbook updates, production-readiness report.
 
 **Acceptance criteria:**
-- [ ] Full unit/integration/security/evaluation suites pass (actual results recorded).
-- [ ] Load report includes environment, dataset, concurrency, warm/cold, limitations (EVALUATION §6).
-- [ ] Docker image promoted by digest; Render dev deploy (if approved) documented with free-tier limitations.
-- [ ] Readiness report states met/unmet criteria plainly — **"production-ready" is claimed only if critical security/reliability/performance criteria are met and measured.**
+- [x] Full unit/integration/security/evaluation suites pass (actual results recorded).
+      (✅ 260 pytest passed (incl. load-harness unit tests); guardrail
+      harness 36/36 FP=0/FN=0; routing harness 26/26; ruff/mypy/
+      import-linter clean; Alembic on SQLite + PostgreSQL 16 (CI).
+      Recorded in EVALUATION.md "Phase 7 Measured Results".
+      CI run `53140992650` green (3.11 + 3.12 incl. pip-audit, Docker).)
+- [x] Load report includes environment, dataset, concurrency, warm/cold, limitations (EVALUATION §6).
+      (✅ `scripts/load_test.py` (asyncio/httpx; locust/k6 deferred with
+      rationale). Sandbox 2 CPU/4 GB, SQLite, stub: PRD p95<150ms target
+      met only at concurrency 1 (85ms NeMo-on); ≥10 collapses on the
+      SQLite single-writer lock (0 errors NeMo-off; 3–7/150 on). Cold
+      boot 1.45s on / 0.82s off. Full tables + limitations in
+      EVALUATION.md Phase 7 section — explicitly not a PG measurement.)
+- [x] Docker image promoted by digest; Render dev deploy (if approved) documented with free-tier limitations.
+      (✅/documented: image builds green in CI but is **not published**
+      (no registry approved) — digest-promotion procedure written in
+      DEPLOYMENT.md §4; container scan + pillow CVE waived in writing in
+      READINESS.md. Render deploy **not performed** (no approval/
+      credentials; project rule) — free-tier limits + fallback demo path
+      documented in DEPLOYMENT.md §5.)
+- [x] Readiness report states met/unmet criteria plainly — **"production-ready" is claimed only if critical security/reliability/performance criteria are met and measured.**
+      (✅ `READINESS.md`: verdict **NOT production-ready** (dev/demo only).
+      Met-and-measured vs unmet/unmeasured tables (real-provider quality,
+      real judge quality, PG load, multi-instance, scans, backups drill,
+      TLS/secrets/soak) with a concrete promotion path. The 7 → prod gate
+      remains a separate explicit decision.)
 
 ---
 

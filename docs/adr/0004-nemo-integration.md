@@ -75,6 +75,31 @@ adapter (LLD §1.5):
 - (−) English-centric heuristic defaults require our own multilingual labelled
   datasets before any quality claim.
 
+## Phase 3 Amendment (2027-01-01, verified against installed 0.25.0)
+
+Implementation probing of the pinned package revised facts above:
+
+- `Guardrails(config, llm=<custom>, require_iorails=True)` **raises**
+  `ValueError`: IORails does not accept a custom LLM in 0.25. With an
+  injected LLM the `Guardrails` facade therefore runs the **LLMRails
+  engine** (the wrapper's supported fallback). Decision points 1/5/6 are
+  amended: the adapter constructs
+  `Guardrails(config, llm=<gateway LLMModel>, use_iorails=False)`
+  explicitly — selecting the engine instead of relying on the
+  warning-based silent fallback — and `NEMO_GUARDRAILS_IORAILS_ENGINE`
+  is not set (it would only affect the managed-LLM path).
+- The `Guardrails` facade, `check_async(messages, rail_types=[INPUT|OUTPUT])`,
+  `RailsResult(status/content/rail)`, and async `shutdown()` were all
+  verified against the installed package; contract tests live in
+  `tests/unit/test_nemo_adapter.py` and `tests/security/`.
+- Unchanged: in-process library, injected gateway model (NeMo never owns
+  generation/credentials), deterministic-first ordering, fail-closed
+  mapping on NeMo errors, input/output rails only in this phase.
+- Revisit trigger moved forward: LLMRails removal (≥0.27) forces a choice
+  between IORails managed-LLM mode (NeMo-owned judge endpoint/credentials)
+  and the sidecar (Option B); an upgrade ADR + full re-evaluation is
+  required before either.
+
 ## Verification
 
 - Contract tests against the pinned version (config load, `check_async`

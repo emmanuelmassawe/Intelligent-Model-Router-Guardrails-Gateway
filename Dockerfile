@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1
 # Phase 1 image: planned per DEPLOYMENT.md §4 (python 3.12-slim, uv lock, non-root).
-# NOTE (Phase 0 finding): no Docker daemon exists in the Phase 0/1 sandbox, so
-# this file is validated in CI (docker build job); local build follows in Phase 7.
+# NOTE: no Docker daemon exists in the dev sandbox, so this file is validated
+# in CI (docker build job, green through Phase 7). Run a local build where
+# Docker exists before relying on the image locally (see READINESS.md).
 
 FROM python:3.12-slim AS builder
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy

@@ -2,6 +2,7 @@ import os
 from logging.config import fileConfig
 
 from alembic import context
+from app.database import models  # noqa: F401  (registers tables for autogenerate)
 from app.database.base import Base
 from sqlalchemy import engine_from_config, pool
 

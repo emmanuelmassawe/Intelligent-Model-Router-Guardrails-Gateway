@@ -66,7 +66,7 @@ async def authenticate(authorization: str | None) -> Principal: ...
 @dataclass(frozen=True)
 class TenantPolicy:
     tenant_id: UUID
-    allowed_providers: frozenset[str]
+    allowed_providers: frozenset[str]       # empty = no provider allowed (fail closed)
     allowed_models: frozenset[str]          # empty = all allowed providers
     max_request_bytes: int
     max_context_tokens: int
@@ -121,6 +121,18 @@ class NeMoGuardrailService:
 - If NeMo raises, fail closed for the affected rail class and record an
   internal error; deterministic validators still ran first.
 
+**Phase 3 implementation note (2027-01-01):** the sketch above is realised
+as `GuardrailsService` (deterministic + orchestration) over
+`NemoGuardrailsAdapter` (`app/guardrails/`). In NeMo 0.25 an injected
+gateway LLM cannot use the IORails engine, so the adapter selects the
+LLMRails engine explicitly via the `Guardrails` facade (ADR-0004
+amendment). Settings: `GUARDRAILS_ENABLED` (NeMo on/off; deterministic
+always runs), `GUARDRAILS_FAIL_CLOSED`, `GUARDRAILS_TIMEOUT_SECONDS`,
+`GUARDRAILS_MAX_MESSAGE_CHARS`, `GUARDRAILS_MAX_OUTPUT_CHARS`,
+`NEMO_CONFIG_PATH`. Fail-open (`GUARDRAILS_FAIL_CLOSED=false`) records an
+`error` outcome with a warning finding and lets the request proceed on
+the deterministic verdict.
+
 ### 1.6 `app/routing`
 
 ```python
@@ -157,6 +169,19 @@ Layer B (classification) then picks among survivors:
 Fallback candidates are the next Layer A survivors, in order, each validated
 against policy.
 
+**Phase 4 implementation note (2027-01-01):** realised as
+`RoutingService` (classifier + `RoutingEngine`) over the capability
+registry in `app/routing/catalog.py` (stub-only until Phase 5 registers
+real adapters). Ranking keys are lexicographic per strategy and always
+end in `model_id` for replay determinism; `routing_latency_ms` is the
+only measured/excluded field. Decisions are persisted to `audit_events`
+(`event_type="routing"`, codes/estimates only — no separate table in
+this phase). Layer A steps 4–5 (budget/rate runtime state, provider
+health/circuit) are Phase 6 wiring points: `RouteRequest` currently
+carries only request facts, and the engine's rejection-code list is the
+extension point. Fallback *execution* is Phase 6 (reliability); Phase 4
+records ordered fallbacks.
+
 ### 1.7 `app/providers`
 
 ```python
@@ -173,6 +198,25 @@ class ProviderAdapter(ABC):
 - Per-provider HTTP client with connection pooling and timeouts.
 - Custom OpenAI-compatible endpoints configured by server admin; base URLs
   are never client-supplied.
+
+**Phase 5 implementation note (2027-01-01):** one
+`OpenAICompatibleAdapter` core (`app/providers/openai_compatible.py`)
+serves OpenAI/Gemini/Anthropic/custom via their OpenAI-compatible
+surfaces; subclasses differ in base URL, served models, capabilities
+(Anthropic: `structured_output=False`). HTTP goes through an injectable
+`HttpTransport` (httpx in production, redirects disabled — 3xx is an
+error, never followed). Base URLs are validated at construction
+(https; http loopback-only; no userinfo) from server env only
+(`OPENAI_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`,
+`CUSTOM_PROVIDER_BASE_URL`/`_API_KEY`/`_MODELS`,
+`PROVIDER_TIMEOUT_SECONDS`); an adapter is built only when its key/config
+exists. Error mapping: 429/4xx/malformed-200 → `ProviderError` (502),
+5xx/connect → `ProviderUnavailableError` (503), timeout →
+`GatewayTimeoutError` (504); unsupported model/parameter rejected
+pre-call with no HTTP request. Routing catalog entries for real models
+carry registry price/quality fixtures (`app/routing/catalog.py`) —
+verify against provider docs before production; Phase 6 owns priced
+accounting and retry/failover execution.
 
 ### 1.8 `app/reliability`
 
@@ -390,7 +434,8 @@ All errors return:
 }
 ```
 Codes: `invalid_request`, `authentication_required`, `invalid_api_key`,
-`api_key_revoked`, `tenant_policy_denied`, `rate_limit_exceeded`,
+`api_key_revoked`, `insufficient_scope`, `tenant_policy_denied`,
+`model_not_found`, `rate_limit_exceeded`,
 `budget_exceeded`, `guardrail_blocked`, `provider_error`,
 `provider_unavailable`, `timeout`, `internal_error`,
 `idempotency_conflict` (409; see `API_SPEC.md` §7).

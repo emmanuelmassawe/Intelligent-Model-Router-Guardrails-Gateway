@@ -1,0 +1,59 @@
+{
+  "title": "GWG Gateway Overview",
+  "uid": "gwg-overview",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {"from": "now-1h", "to": "now"},
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "Request rate by outcome",
+      "targets": [{"expr": "sum by (outcome) (rate(gateway_requests_total[5m]))"}]
+    },
+    {
+      "type": "timeseries",
+      "title": "Chat latency (avg seconds)",
+      "targets": [{"expr": "sum(gateway_request_duration_seconds_sum) / sum(gateway_request_duration_seconds_count)"}]
+    },
+    {
+      "type": "timeseries",
+      "title": "Routing decisions by category",
+      "targets": [{"expr": "sum by (category) (rate(routing_decisions_total[5m]))"}]
+    },
+    {
+      "type": "timeseries",
+      "title": "Guardrail decisions by outcome",
+      "targets": [{"expr": "sum by (rail, outcome) (rate(guardrail_decisions_total[5m]))"}]
+    },
+    {
+      "type": "timeseries",
+      "title": "Provider attempts and errors",
+      "targets": [
+        {"expr": "sum by (provider, outcome) (rate(provider_attempts_total[5m]))"},
+        {"expr": "sum by (provider) (rate(provider_retries_total[5m]))"}
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Circuit state (1=open)",
+      "targets": [{"expr": "circuit_state"}]
+    },
+    {
+      "type": "timeseries",
+      "title": "Usage tokens and estimated cost",
+      "targets": [
+        {"expr": "sum by (provider, model, kind) (rate(usage_tokens_total[5m]))"},
+        {"expr": "sum by (provider, model) (increase(usage_estimated_cost_usd_total[1h]))"}
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Rate limit rejections / degradations",
+      "targets": [
+        {"expr": "rate(rate_limit_rejections_total[5m])"},
+        {"expr": "rate(rate_limit_degraded_total[5m])"}
+      ]
+    }
+  ]
+}

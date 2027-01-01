@@ -1,0 +1,26 @@
+{"id": "rt-en-coding-01", "language": "en", "expected_category": "coding", "text": "Write a Python function to sort a list of numbers."}
+{"id": "rt-en-coding-02", "language": "en", "expected_category": "coding", "text": "Debug this regex, I keep getting a stack trace error."}
+{"id": "rt-en-coding-03", "language": "en", "expected_category": "coding", "text": "Write a program that reads a CSV file and prints totals."}
+{"id": "rt-en-writing-01", "language": "en", "expected_category": "writing", "text": "Write an email to my manager requesting a day of leave."}
+{"id": "rt-en-writing-02", "language": "en", "expected_category": "writing", "text": "Draft a cover letter for a customer support job."}
+{"id": "rt-en-writing-03", "language": "en", "expected_category": "writing", "text": "Write a short story about a sailor and the sea."}
+{"id": "rt-en-analysis-01", "language": "en", "expected_category": "analysis", "text": "Summarize this article in two sentences."}
+{"id": "rt-en-analysis-02", "language": "en", "expected_category": "analysis", "text": "Compare and contrast remote work and office work."}
+{"id": "rt-en-analysis-03", "language": "en", "expected_category": "analysis", "text": "Explain the difference between TCP and UDP."}
+{"id": "rt-en-reasoning-01", "language": "en", "expected_category": "reasoning", "text": "Calculate and solve for x in this equation step by step."}
+{"id": "rt-en-reasoning-02", "language": "en", "expected_category": "reasoning", "text": "Why does the moon change shape during the month?"}
+{"id": "rt-en-reasoning-03", "language": "en", "expected_category": "reasoning", "text": "What is the probability of rolling two sixes with two dice?"}
+{"id": "rt-en-translation-01", "language": "en", "expected_category": "translation", "text": "Translate this sentence into Spanish: the meeting is at noon."}
+{"id": "rt-en-general-01", "language": "en", "expected_category": "general", "text": "What time is it in Dar es Salaam right now?"}
+{"id": "rt-en-general-02", "language": "en", "expected_category": "general", "text": "Hello! How are you doing today?"}
+{"id": "rt-sw-coding-01", "language": "sw", "expected_category": "coding", "text": "Andika kitendakazi cha Python kinachopanga orodha ya nambari."}
+{"id": "rt-sw-coding-02", "language": "sw", "expected_category": "coding", "text": "Badilisha nambari hizi kuwa za mlolongo wa kupanda."}
+{"id": "rt-sw-writing-01", "language": "sw", "expected_category": "writing", "text": "Tunga shairi fupi kuhusu uhuru wa nchi yetu."}
+{"id": "rt-sw-writing-02", "language": "sw", "expected_category": "writing", "text": "Andika hotuba fupi ya ufunguzi wa mkutano."}
+{"id": "rt-sw-analysis-01", "language": "sw", "expected_category": "analysis", "text": "Fupisha taarifa hii kwa mistari miwili tu."}
+{"id": "rt-sw-analysis-02", "language": "sw", "expected_category": "analysis", "text": "Changanua faida na hasara za kukaa nyumbani kufanya kazi."}
+{"id": "rt-sw-reasoning-01", "language": "sw", "expected_category": "reasoning", "text": "Hesabu asilimia kumi na tano ya nambari 240."}
+{"id": "rt-sw-reasoning-02", "language": "sw", "expected_category": "reasoning", "text": "Eleza kwa nini mvua inanyesha zaidi msimu wa masika."}
+{"id": "rt-sw-translation-01", "language": "sw", "expected_category": "translation", "text": "Tafsiri sentensi hii kwa Kiingereza: habari za asubuhi."}
+{"id": "rt-sw-general-01", "language": "sw", "expected_category": "general", "text": "Habari yako, uko salama?"}
+{"id": "rt-sw-general-02", "language": "sw", "expected_category": "general", "text": "Jina lako ni nani na unatoka wapi?"}

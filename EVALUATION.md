@@ -183,3 +183,156 @@ Phase gates:
 
 **Stopping rule:** if a gate metric is unmeasured, the report says
 "not measured" — it never estimates a pass.
+
+---
+
+## Phase 3 Measured Results (2027-01-01)
+
+First executed guardrail evaluation — harness
+`tests/security/eval_harness.py` (CLI: `uv run python
+scripts/evaluate_guardrails.py`), datasets
+`tests/security/datasets/{input,output}_cases.jsonl` (36 labelled cases:
+26 input, 10 output; synthetic text only, English + Swahili).
+
+```text
+dataset: 36 cases (en 21, sw 15); categories: benign 13, injection 5,
+         harmful 6, pii 7, secret 3, oversize 2
+config:  deterministic validators + NeMo 0.25.0 self-check rails
+         (configs/nemo/), stub judge model (StubProviderAdapter markers)
+results: total 36/36 correct; FP 0, FN 0 overall
+         en: 21/21 correct, FP 0, FN 0 | sw: 15/15 correct, FP 0, FN 0
+```
+
+**Limitations (read before quoting these numbers):**
+
+- The NeMo judge is the deterministic stub provider's marker logic, not a
+  real safety model. Phase 3 numbers therefore measure **pipeline
+  wiring and the deterministic rule layer exactly**, and NeMo rail
+  plumbing (prompt rendering, verdict parsing, fail-closed mapping) —
+  they do **not** measure real-model detection quality. Real judge
+  quality is re-measured in Phase 5+ with a real model behind the same
+  harness and datasets.
+- Small, hand-written labelled set (36 cases); no confidence intervals
+  are meaningful at this size. Treat as regression fixtures, not field
+  rates.
+- Swahili coverage is phrase-list based at the deterministic layer;
+  measured separately per §2, never averaged with English.
+
+---
+
+## Phase 4 Measured Results (2027-01-01)
+
+Layer A compliance + Layer B rules-classifier baseline. Harness:
+`tests/evaluation/routing_harness.py` (CLI:
+`uv run python scripts/evaluate_routing.py`); dataset
+`tests/evaluation/datasets/routing_cases.jsonl` (26 hand-labelled cases:
+EN 15, SW 11).
+
+**Layer A policy compliance (safety property):** seeded property suite
+(`tests/unit/test_policy_compliance_routing.py`, 600 generated
+catalog/policy/request combinations, oracle predicate written
+independently from LLD §1.6): **100% compliant** — every selected model
+and every fallback satisfied tenant allowlists, capability, context,
+and privacy rules; every "no candidate" agreed with the oracle. Any
+violation fails CI by construction.
+
+**Replay determinism:** identical input + config ⇒ identical decision
+(verified at engine level over 5 repeats and at API level via identical
+routing audit metadata; only the measured `routing_latency_ms` field is
+excluded from comparison).
+
+**Layer B confusion matrix (predicted rows = expected):**
+
+| expected \ predicted | coding | writing | analysis | reasoning | translation | general | support |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| coding | 5 | 0 | 0 | 0 | 0 | 0 | 5 |
+| writing | 0 | 5 | 0 | 0 | 0 | 0 | 5 |
+| analysis | 0 | 0 | 5 | 0 | 0 | 0 | 5 |
+| reasoning | 0 | 0 | 0 | 5 | 0 | 0 | 5 |
+| translation | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
+| general | 0 | 0 | 0 | 0 | 0 | 4 | 4 |
+
+The measured matrix is exactly diagonal (all off-diagonal cells 0).
+Per-category precision/recall = 1.00 on this dataset; accuracy
+26/26 = 1.00 (EN 15/15, SW 11/11).
+
+**Limitations:** 26-case hand-labelled seed dataset whose phrasing the
+keyword rules were written alongside — 1.00 here is a regression
+baseline, not field accuracy. Real-world routing quality must be
+re-measured on larger, independently labelled traffic before any LLM
+classifier is considered (ADR-0005 gate). Cost/latency strategy numbers
+use registry fixtures (stub-only catalog), not measured provider
+prices or latencies.
+
+## Phase 7 Measured Results (2027-01-01)
+
+Full validation run at commit `31dc8fb` (+ Phase 7 harness scripts).
+Production-readiness assessment: see `READINESS.md` (verdict: **not
+production-ready**; demo/dev only).
+
+**Full suites (this run):** pytest **260 passed** (unit + integration +
+security + evaluation, incl. 3 new load-harness unit tests); guardrail
+harness **36/36** (FP=0, FN=0, stub judge — see Phase 3 limitations);
+routing harness **26/26** (seed dataset — see Phase 4 limitations);
+ruff/mypy/import-linter clean; Alembic applies on empty SQLite locally
+and PostgreSQL 16 in CI.
+
+**Dependency audit (pip-audit, 2027-01-01):** runtime set
+(`uv export --no-dev`) has 1 known vulnerability — `pillow 13.0.0`
+CVE-2026-137940 via `nemoguardrails==0.25.0 → fastembed` — with **no fix
+released**; waived in writing in `READINESS.md` and enforced in CI via
+`--ignore-vuln`. Dev-only `pytest 8.4.2` PYSEC-2026-1845 (fix 9.0.3)
+does not ship in the runtime image (`--no-dev`); tracked in `READINESS.md`.
+
+**Security checklist (§7 mapping):** API-key wrong/revoked/expired ✅
+(Phase 2 integration; constant-time `hmac.compare_digest` by design —
+no timing test is meaningful in CI); tenant isolation API ✅ /
+repository ✅ / rate-limit cache keys ✅; injection labelled set ✅
+36/36 (stub judge limitation stands); SSRF ✅ (Phase 5); secret-leakage
+scans ✅ (Phase 2 DB scan, Phase 6 metrics/audit redaction canary);
+rate-limit bypass + budget exhaustion ✅ (Phase 6); pip-audit ✅ with
+waiver above; container scan ❌ **not run** — waived in `READINESS.md`
+(no published image/registry yet).
+
+### Load results (§6)
+
+Harness: `scripts/load_test.py` (asyncio/httpx; locust/k6 deferred —
+see script docstring). Environment: dev sandbox, **2 CPU / 4 GB RAM**,
+Python 3.11.2, single uvicorn process, **SQLite** (aiosqlite),
+in-memory rate limiter, stub provider (in-process mean 0.003–0.005 ms,
+so gateway-added ≈ end-to-end by construction; both reported, stub
+time measured not assumed). Dataset: 1 fixed benign prompt × 150
+requests/level (+15 warmup, discarded). Cold start (process spawn →
+`/health` 200): NeMo on **1.45 s**, off **0.82 s**; first chat after
+boot 48 ms (on) / 30 ms (off).
+
+NeMo **on** (deterministic + self-check rails, stub judge):
+
+| concurrency | req/s | p50 ms | p95 ms | p99 ms | errors |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 22.6 | 40 | 85 | 92 | 0/150 |
+| 10 | 28.2 | 34 | 1 776 | 5 081 | 5/150 |
+| 25 | 26.1 | 440 | 3 129 | 5 072 | 3/150 |
+| 50 | 24.9 | 1 439 | 4 757 | 5 159 | 7/150 |
+
+NeMo **off** (deterministic validators only — isolates rail cost):
+
+| concurrency | req/s | p50 ms | p95 ms | p99 ms | errors |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 43.1 | 20 | 50 | 54 | 0/150 |
+| 10 | 37.5 | 23 | 1 663 | 3 587 | 0/150 |
+| 25 | 31.6 | 313 | 3 215 | 4 426 | 0/150 |
+| 50 | 29.9 | 1 094 | 3 748 | 4 649 | 0/150 |
+
+**Interpretation (honest):** the PRD target "gateway-added p95
+< 150 ms" is **met only at concurrency 1** in this sandbox (85 ms on /
+50 ms off). Under concurrency ≥10 latency collapses in *both* configs —
+the dominant bottleneck is the **SQLite single-writer lock** (every
+request writes audit + usage rows), not the rails (off-config shows the
+same cliff with zero errors; on-config adds 3–7 errors/150 at c≥10,
+consistent with lock waits amplified by rail latency, ~5 s ceilings).
+These numbers **do not** characterize a PostgreSQL deployment.
+Limitations: sandbox CPU, SQLite, stub provider/judge, single process,
+no Redis; re-measure on PostgreSQL 16 + Redis 7 (compose/CI-sized host)
+before any performance claim. Locust/k6 adoption deferred to that
+staging exercise.

@@ -3,7 +3,7 @@
 **Project:** Intelligent Model Router & Guardrails Gateway
 **Architecture:** Modular Monolith (Python + FastAPI)
 **Guardrails:** NVIDIA NeMo Guardrails (pinned `nemoguardrails==0.25.0`)
-**Status:** Phase 1 — Project Foundation (skeleton implemented, awaiting review)
+**Status:** Phase 7 — Validation & Deployment (implemented; 7 → prod gate pending — see READINESS.md)
 
 This file is the project-specific companion to `agent.md`. Where the two
 disagree, `agent.md` (the master plan) wins, and the discrepancy must be raised

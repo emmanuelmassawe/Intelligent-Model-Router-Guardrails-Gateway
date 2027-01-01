@@ -1,0 +1,43 @@
+# Prometheus alert rules for the GWG gateway (Phase 6, HLD §9 families).
+# Load with Prometheus rule_files; expressions reference metric names
+# rendered by GET /metrics. No tenant/prompt data exists in telemetry.
+groups:
+  - name: gwg-gateway
+    rules:
+      - alert: GWGHighErrorRate
+        expr: |
+          sum(rate(gateway_requests_total{outcome=~"provider_error|provider_unavailable|timeout|error"}[5m]))
+          / clamp_min(sum(rate(gateway_requests_total[5m])), 0.001) > 0.25
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Gateway error rate above 25% for 5m"
+      - alert: GWGCircuitOpen
+        expr: circuit_state == 1
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Provider circuit breaker is open"
+      - alert: GWGGuardrailBlockSpike
+        expr: sum(rate(guardrail_decisions_total{outcome="blocked"}[5m])) > 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Guardrail block rate above 1/s (possible injection campaign)"
+      - alert: GWGRateLimitDegraded
+        expr: sum(rate(rate_limit_degraded_total[5m])) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Rate limiter failing open (Redis unavailable?)"
+      - alert: GWGEstimatedSpendVelocity
+        expr: sum(increase(usage_estimated_cost_usd_total[1h])) > 50
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Estimated spend velocity above $50/h across providers"

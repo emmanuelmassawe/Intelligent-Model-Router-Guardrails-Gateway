@@ -1,0 +1,28 @@
+# NeMo Guardrails configuration — gateway Phase 3 (versioned; ADR-0004).
+#
+# The `main` model below is a PLACEHOLDER: at runtime the gateway injects its
+# own routed LLMModel (Guardrails(config, llm=<gateway model>,
+# require_iorails=True)), so self-check calls go through gateway policy,
+# failover, and accounting — NeMo never owns generation or credentials.
+# No API keys belong in this file.
+models:
+  - type: main
+    engine: openai
+    model: stub-1
+
+rails:
+  input:
+    flows:
+      - self check input
+  output:
+    flows:
+      - self check output
+
+  # Deliberately NOT enabled in the Phase 3 default config (see README.md):
+  # - jailbreak detection heuristics/model: needs a heuristics server endpoint
+  #   and/or an embedding model download (Snowflake/snowflake-arctic-embed-m-long);
+  #   upstream defaults (lp_threshold 89.79 / ps_ppl_threshold 1845.65) are
+  #   English-centric starting points, not acceptance criteria.
+  # - GLiNER PII (NIM): needs a hosted nvidia/gliner-pii endpoint + API key.
+  # Deterministic gateway validators cover jailbreak phrases, secrets, and
+  # PII masking until those are enabled and evaluated (EVALUATION.md).
