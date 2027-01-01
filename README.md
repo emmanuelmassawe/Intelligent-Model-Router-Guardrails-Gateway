@@ -110,7 +110,7 @@ classifier baseline 26/26 (seed dataset), Alembic migrations on empty SQLite,
 and a seed-script → uvicorn smoke test (401 unauthenticated, 200 with the
 seeded key, 403 `guardrail_blocked` on injection). GitHub Actions runs
 `53123338756` (Phase 2), `53127088238` (Phase 3), `53127710621`
-(Phase 4) and `53130018458` (Phase 5) passed fully: Python 3.11 + 3.12 matrices (incl. Alembic on
+(Phase 4), `53130018458` (Phase 5) and `53133205785` (Phase 6) passed fully: Python 3.11 + 3.12 matrices (incl. Alembic on
 PostgreSQL 16 in the Phase 2 run)
 and the Docker image build. This sandbox has no Docker daemon or Python
 3.12, so those items are verified via CI rather than locally.

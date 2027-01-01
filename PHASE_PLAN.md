@@ -200,7 +200,8 @@ error-model mapping.
       appear in neither metrics nor persisted audit/usage metadata.
       Local: **257 tests passed**, ruff/mypy/import-linter clean;
       seed→uvicorn smoke (chat 200, usage row matches `request_id`,
-      metrics render).)
+      metrics render). CI run `53133205785` green: Python 3.11 + 3.12,
+      Docker build.)
 
 ## Phase 7 — Validation & Deployment
 
