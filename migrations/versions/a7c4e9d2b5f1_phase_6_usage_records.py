@@ -48,9 +48,7 @@ def upgrade() -> None:
     op.create_index(
         "idx_usage_tenant_time", "usage_records", ["tenant_id", "created_at"]
     )
-    op.create_index(
-        "uq_usage_request_id", "usage_records", ["request_id"], unique=True
-    )
+    op.create_index("uq_usage_request_id", "usage_records", ["request_id"], unique=True)
 
 
 def downgrade() -> None:
