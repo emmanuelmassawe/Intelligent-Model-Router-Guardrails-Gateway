@@ -40,7 +40,13 @@ ADRs); open questions listed (HLD §12); **stop and request approval.**
 ## Phase 1 — Project Foundation
 
 **Objective:** Clean, reproducible skeleton. No business logic.
-**Dependencies:** Phase 0 approval.
+**Status (2027-01-01):** Implemented — awaiting human review. Verified locally
+on Python 3.11.2: `uv sync --frozen`, ruff clean, mypy (strict, `app/`) clean,
+import-linter 3/3 kept, 28 tests passed, Alembic baseline applies on empty
+SQLite, live uvicorn `/health` smoke OK. Pending first CI run: Docker build
+(no daemon in sandbox; Dockerfile runs non-root by construction) and the
+PostgreSQL migration step; Python 3.12 is covered by the CI matrix only.
+**Dependencies:** Phase 0 approval (granted: "nenda phase 1").
 **Expected files:** `pyproject.toml`/`uv.lock`, `Dockerfile`, `docker-compose`
 (dev PG/Redis), `app/` skeleton per HLD §3, Alembic setup, `ruff`/`mypy`
 config, CI workflow, `tests/{unit,integration,security,evaluation}` scaffolding,
@@ -48,9 +54,17 @@ config, CI workflow, `tests/{unit,integration,security,evaluation}` scaffolding,
 
 **Acceptance criteria (testable):**
 - [ ] `uv sync` + Docker build succeed from a clean checkout; image runs as non-root.
+      (`uv sync --frozen` ✅ local Python 3.11; Docker build ⏳ CI job added —
+      no Docker daemon in the Phase 1 sandbox, so not yet verified. Non-root
+      `app` user is in the Dockerfile by construction.)
 - [ ] Lint + type check + smoke unit tests pass in CI on Python 3.11 and 3.12.
+      (✅ local on 3.11: ruff/mypy/pytest all green; ⏳ first CI run for 3.12.)
 - [ ] Architecture-boundary check (import-linter) runs in CI and passes on the skeleton.
-- [ ] Migrations apply from empty DB; health endpoint responds (skeleton OK).
+      (✅ local: 3/3 contracts kept; ⏳ CI pending first run.)
+- [x] Migrations apply from empty DB; health endpoint responds (skeleton OK).
+      (✅ Alembic baseline on empty SQLite locally + integration test; PG16
+      verified by the CI migration step once it runs. `/health` ✅ via
+      TestClient and live uvicorn; `/ready` is an honest 503 until Phase 2.)
 
 ## Phase 2 — Gateway Core
 

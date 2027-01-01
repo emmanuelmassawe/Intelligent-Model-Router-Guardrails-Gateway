@@ -1,0 +1,39 @@
+# Local development infrastructure only (Phase 1): PostgreSQL 16 + Redis 7.
+# The gateway itself runs on the host during development:
+#   uv sync && uv run uvicorn app.main:app --reload
+# Values below are disposable local-development defaults — never real secrets.
+name: gwg-dev
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-gwg}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-devonly_local_change_me}
+      POSTGRES_DB: ${POSTGRES_DB:-gwg}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-gwg} -d $${POSTGRES_DB:-gwg}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
+  redisdata:
