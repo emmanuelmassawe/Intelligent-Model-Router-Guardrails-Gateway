@@ -56,10 +56,10 @@ Verified on Python 3.11.2 (2027-01-01): ruff/mypy/import-linter clean,
 **119 tests passed**, guardrails evaluation harness 36/36 (stub judge —
 see limitations in `EVALUATION.md`), Alembic migrations on empty SQLite,
 and a seed-script → uvicorn smoke test (401 unauthenticated, 200 with the
-seeded key, 403 `guardrail_blocked` on injection). GitHub Actions run
-`53123338756` (Phase 2) passed fully: Python 3.11 + 3.12 matrices (incl.
-Alembic on PostgreSQL 16) and the Docker image build; Phase 3 CI status is
-recorded in `PHASE_PLAN.md`. This sandbox has no Docker daemon or Python
+seeded key, 403 `guardrail_blocked` on injection). GitHub Actions runs
+`53123338756` (Phase 2) and `53127088238` (Phase 3) passed fully: Python
+3.11 + 3.12 matrices (incl. Alembic on PostgreSQL 16 in the Phase 2 run)
+and the Docker image build. This sandbox has no Docker daemon or Python
 3.12, so those items are verified via CI rather than locally.
 
 ## Development quickstart

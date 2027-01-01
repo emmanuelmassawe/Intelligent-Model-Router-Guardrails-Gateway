@@ -110,7 +110,8 @@ error-model mapping.
 - [x] Legitimate fixtures pass; injection/jailbreak/PII fixtures blocked or modified per policy — per-policy compliance reported (EVALUATION §3), FP/FN per language.
       (✅ 36 labelled cases (EN+SW, input+output) all classified as expected;
       deterministic layer exact, NeMo side stub-judge wiring-level — see
-      EVALUATION.md Phase 3 results + limitations.)
+      EVALUATION.md Phase 3 results + limitations. CI run `53127088238`
+      green: Python 3.11 + 3.12, Docker build.)
 - [x] NeMo disabled/error ⇒ deterministic layer still enforces; affected rail class fails closed.
       (✅ `GUARDRAILS_ENABLED=false` disables NeMo only — deterministic
       validators still block/redact; judge/build failures with NeMo required
