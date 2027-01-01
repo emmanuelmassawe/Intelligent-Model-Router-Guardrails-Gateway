@@ -1,0 +1,142 @@
+# PHASE_PLAN — Implementation Roadmap & Acceptance Criteria
+
+**Version:** 0.1 (Phase 0 draft, pending approval)
+**Date:** 2027-01-01
+**Governing plan:** `agent.md` §17–§20. **Rule:** no phase starts without
+explicit human approval of the previous phase; phases are not auto-chained.
+
+---
+
+## Phase 0 — Discovery & Architecture (current)
+
+**Objective:** Produce approvable design; write no application code.
+**Dependencies:** Upstream NeMo research, environment inspection.
+
+| # | Deliverable | Status |
+|---|---|---|
+| 1 | `PRD.md` (FR-01…FR-10, NFR proposals, risks) | ✅ Draft v0.1 |
+| 2 | `HLD.md` (context, lifecycle, modules, trade-offs §11) | ✅ Draft v0.1 |
+| 3 | `LLD.md` (interfaces, schema, config, error model) | ✅ Draft v0.1 |
+| 4 | `SECURITY.md` (threat model T01–T17, fail-closed policy) | ✅ Draft v0.1 |
+| 5 | `EVALUATION.md` (datasets, compliance metrics, gates) | ✅ Draft v0.1 |
+| 6 | `DEPLOYMENT.md` (topology, Render limits, runbooks) | ✅ Draft v0.1 |
+| 7 | `API_SPEC.md` (contract, errors, versioning) | ✅ Draft v0.1 |
+| 8 | `AGENTS.md` (engineering rules, tech baseline) | ✅ Draft v0.1 |
+| 9 | `docs/adr/` 0000 template + 0001…0008 | ✅ Draft v0.1 |
+| 10 | `PHASE_PLAN.md` (this file) | ✅ Draft v0.1 |
+| 11 | Architecture diagram (`docs/architecture-diagram.md`, mirrors in HLD) | ✅ Draft v0.1 |
+
+Environment findings recorded: Python 3.11.2 (supported by
+`nemoguardrails==0.25.0`), no Docker daemon locally, no project dependencies
+installed, no application code/tests yet. Compatibility research outcome:
+in-process `Guardrails` + injected `LLMModel` + `check_async` (ADR-0004).
+
+**Phase 0 acceptance (met by the drafts above, pending human approval):**
+complete documentation set; alternatives/trade-offs recorded (HLD §11 +
+ADRs); open questions listed (HLD §12); **stop and request approval.**
+
+---
+
+## Phase 1 — Project Foundation
+
+**Objective:** Clean, reproducible skeleton. No business logic.
+**Dependencies:** Phase 0 approval.
+**Expected files:** `pyproject.toml`/`uv.lock`, `Dockerfile`, `docker-compose`
+(dev PG/Redis), `app/` skeleton per HLD §3, Alembic setup, `ruff`/`mypy`
+config, CI workflow, `tests/{unit,integration,security,evaluation}` scaffolding,
+`.env.example`, import-linter contracts.
+
+**Acceptance criteria (testable):**
+- [ ] `uv sync` + Docker build succeed from a clean checkout; image runs as non-root.
+- [ ] Lint + type check + smoke unit tests pass in CI on Python 3.11 and 3.12.
+- [ ] Architecture-boundary check (import-linter) runs in CI and passes on the skeleton.
+- [ ] Migrations apply from empty DB; health endpoint responds (skeleton OK).
+
+## Phase 2 — Gateway Core
+
+**Objective:** Authenticated, tenant-scoped request path with policy before any model call.
+**Dependencies:** Phase 1.
+**Expected files:** `app/core`, `app/database`, `app/auth`, `app/tenants`,
+`app/policies`, `app/api/v1` (health/ready, chat stub with mocked provider),
+error-model mapping.
+
+**Acceptance criteria:**
+- [ ] Valid key ⇒ request proceeds; wrong/revoked/expired key ⇒ 401 + audit event.
+- [ ] Tenant policy violation (provider/model/budget/size) ⇒ 403 **before** any provider call (asserted in tests with mock provider call-count = 0).
+- [ ] Cross-tenant data access fails at API + repository layers (T02 tests).
+- [ ] No plaintext keys anywhere (DB, logs) — secret-leakage test passes.
+
+## Phase 3 — Guardrails Engine
+
+**Objective:** Deterministic validators + NeMo in-process rails (input/output).
+**Dependencies:** Phase 2; NeMo pinned `0.25.0` with contract tests (ADR-0004).
+**Expected files:** `app/guardrails` (+adapter), versioned NeMo configs under
+`configs/nemo/`, `tests/security/` labelled sets, evaluation harness.
+
+**Acceptance criteria:**
+- [ ] Legitimate fixtures pass; injection/jailbreak/PII fixtures blocked or modified per policy — per-policy compliance reported (EVALUATION §3), FP/FN per language.
+- [ ] NeMo disabled/error ⇒ deterministic layer still enforces; affected rail class fails closed.
+- [ ] Guardrail decisions persisted as digests only (no raw prompts).
+
+## Phase 4 — Intelligent Router
+
+**Objective:** Layer A deterministic routing + Layer B rules classifier.
+**Dependencies:** Phases 2–3 (policy + guardrails before routing).
+**Expected files:** `app/routing`, model capability registry, routing decision log.
+
+**Acceptance criteria:**
+- [ ] Policy-compliance suite: **100%** of decisions/fallbacks Layer-A-valid (any violation fails CI).
+- [ ] Same input+config ⇒ identical decision (replay test).
+- [ ] Rules-classifier baseline measured on `routing` dataset (confusion matrix in report).
+
+## Phase 5 — Provider Integration
+
+**Objective:** OpenAI, Gemini, Anthropic, custom OpenAI-compatible adapters.
+**Dependencies:** Phase 4 (router consumes capability registry).
+**Expected files:** `app/providers/*`, per-adapter contract tests (mocked HTTP).
+
+**Acceptance criteria:**
+- [ ] Contract tests pass per adapter: success, 429, 5xx, timeout, malformed, unsupported-parameter ⇒ explicit normalized error.
+- [ ] Capability validation rejects unsupported feature requests before any call.
+- [ ] No real provider keys used in tests; no client-supplied URLs accepted (SSRF tests).
+
+## Phase 6 — Reliability & Observability
+
+**Objective:** Bounded retry/circuit/failover, Redis limits, accounting, metrics/traces/audit.
+**Dependencies:** Phases 4–5.
+**Expected files:** `app/reliability`, `app/rate_limiting`, `app/usage`,
+`app/observability`, Grafana dashboard definitions (as code/config).
+
+**Acceptance criteria:**
+- [ ] Failure-injection: retries bounded, breaker opens/half-opens/closes, failover only to valid candidates.
+- [ ] Redis-down behaviour matches SECURITY §4 table (spend fails closed).
+- [ ] Usage + estimated cost recorded idempotently; queryable via `GET /v1/usage`.
+- [ ] Dashboards/alerts exist for the HLD §9 metric families; no secrets/prompts in telemetry (redaction test).
+
+## Phase 7 — Validation & Deployment
+
+**Objective:** Full validation + demo deployment + honest readiness report.
+**Dependencies:** Phase 6.
+**Expected files:** load-test scripts + report, security-suite results,
+`DEPLOYMENT.md` runbook updates, production-readiness report.
+
+**Acceptance criteria:**
+- [ ] Full unit/integration/security/evaluation suites pass (actual results recorded).
+- [ ] Load report includes environment, dataset, concurrency, warm/cold, limitations (EVALUATION §6).
+- [ ] Docker image promoted by digest; Render dev deploy (if approved) documented with free-tier limitations.
+- [ ] Readiness report states met/unmet criteria plainly — **"production-ready" is claimed only if critical security/reliability/performance criteria are met and measured.**
+
+---
+
+## Gate Summary
+
+| Gate | Requires | Approver action |
+|---|---|---|
+| 0 → 1 | Phase 0 docs complete (this plan) | Explicit approval to start Phase 1 |
+| 1 → 2 | Clean build, CI green, boundaries enforced | Approval |
+| 2 → 3 | Auth + policy-before-call proven | Approval |
+| 3 → 4 | Guardrail compliance report reviewed | Approval |
+| 4 → 5 | 100% routing policy compliance | Approval |
+| 5 → 6 | Adapter contract tests pass | Approval |
+| 6 → 7 | Failure/observability acceptance met | Approval |
+| 7 → prod | Readiness report with measured evidence | Separate explicit decision; not implied by Phase 7 alone |
